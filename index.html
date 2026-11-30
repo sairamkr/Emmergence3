@@ -28,15 +28,15 @@ html, body { background: #8a8a8a !important; }
 body.dark #hint { color: #f4efe6; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); } body.dark .tools button { text-shadow: 0 1px 3px #000; } body.dark .tools button { color: #b9b2a6; } body.dark .tools button:hover { color: #fff; }
 #win, #ferns { display: none !important; }
 /* no sound or edit buttons on the site (as in Metamorphosis); start over stays, for now */
-#snd, #cfgBtn { display: none !important; }
+#snd, #cfgBtn, #again, #lvl { display: none !important; }
 /* the picture sits in a window cut in a mount; the window changes shape as the story goes on */
 #win { position: fixed; left: 0; top: 0; width: 10px; height: 10px; z-index: 1; pointer-events: none; box-sizing: border-box; overflow: hidden;
   box-shadow: 0 2px 12px rgba(70, 45, 25, .35), 0 0 0 300vmax #e8ceb7; border: 0 solid transparent; }
-#win.land { border-image: url(frame.jpg) 70 60 72 74 stretch; }
+
 #arch { position: absolute; inset: 0; background-size: 100% 100%; transform: translateY(-104%); transition: transform 1.4s cubic-bezier(.3,.7,.2,1); }
 #arch.in { transform: none; }
 /* the ferns along the bottom of the painting, laid over everything (multiplied, so only their dark strokes show) */
-#ferns { position: fixed; z-index: 1; pointer-events: none; background: url(ferns.jpg) center / 100% 100%; mix-blend-mode: multiply; opacity: 0; }
+#ferns { position: fixed; z-index: 1; pointer-events: none; mix-blend-mode: multiply; opacity: 0; }
 #stage canvas { display: block; touch-action: none; outline: none; }
 #stage canvas:focus-visible { outline: 2px dashed var(--soft); outline-offset: -6px; }
 #ink { position: fixed; inset: 0; pointer-events: none; }
@@ -110,8 +110,8 @@ body.dark #hint { color: #f4efe6; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0
 .say.flip::after { left: auto; right: 1px; border-left-color: transparent; border-right-color: #1b1a18; }
 .say .w { display: inline-block; white-space: nowrap; }
 .say .l { display: inline-block; will-change: opacity, transform; }
-#hint .w { display: inline-block; white-space: nowrap; }
-#hint .l { display: inline-block; will-change: opacity, transform; }
+#hint .w, #cardHint .w { display: inline-block; white-space: nowrap; }
+#hint .l, #cardHint .l { display: inline-block; will-change: opacity, transform; }
 </style>
 
 <div id="stage"></div>
@@ -145,12 +145,12 @@ body.dark #hint { color: #f4efe6; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0
 <div id="hint" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/core.js?v=c430d3f0"></script>
-<script src="js/environment-sequence.js?v=422d1384"></script>
-<script src="js/cell-sequence.js?v=7cf1e80a"></script>
-<script src="js/jali-sequence.js?v=992901a4"></script>
-<script src="js/transitions.js?v=e5518319"></script>
-<script src="js/shader.js?v=ed259c8f"></script>
+<script src="js/core.js?v=f918cc88"></script>
+<script src="js/environment-sequence.js?v=3f69c7f7"></script>
+<script src="js/cell-sequence.js?v=3e01cc6a"></script>
+<script src="js/jali-sequence.js?v=e9549c65"></script>
+<script src="js/transitions.js?v=2e4d53b6"></script>
+<script src="js/shader.js?v=ecbd8fc5"></script>
 <script src="js/cell-bugs.js?v=17d468ee"></script>
 <script src="js/ui.js?v=1d836edb"></script>
-<script src="js/main.js?v=825e9519"></script>
+<script src="js/main.js?v=e6b417b9"></script>
