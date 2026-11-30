@@ -1110,6 +1110,17 @@ const LEVEL_SLOTS = [
   [{ x: 0.184, y: 0.818, s: 1, zoom: true }, { x: 0.574, y: 0.814, s: 1.32, zoom: true }, { x: 1.028, y: 0.816, s: 1.9, zoom: false }], // 1: the grass path
   [{ id: "ruins", x: 0.244, y: 0.925, zoom: false }, { id: "sit", x: 0.774, y: 0.679, zoom: false }],                                     // 2
 ];
+// on a phone (its upright card): each level's own layout, and how far back its view starts (view: 1 as it is, 0.5 half
+// the size). Made in the editor's Phone view, the same way
+const LEVEL_SLOTS_PHONE = [
+  [{ x: -0.573, y: 0.803, s: 1, zoom: true }, { x: 0.34, y: 0.8, s: 1.32, zoom: true }, { x: 1.3, y: 0.816, s: 1.9, zoom: false }], // 1
+  [{ id: "ruins", x: 0.267, y: 0.87, zoom: false }, { id: "sit", x: 0.774, y: 0.679, zoom: false }],                            // 2
+];
+const LEVEL_VIEW_PHONE = [0.6, 0.5];
+const LEVEL_KEY_PHONE = "squish-levels-phone-v1"; // { levels: [...], view: [...] }
+const phoneSaved = () => { try { const v = JSON.parse(localStorage.getItem(LEVEL_KEY_PHONE)); if (v && Array.isArray(v.levels)) return v; } catch (e) {} return null; };
+// how far back level n's view starts: on a phone, its own; otherwise as it is
+const startZoom = n => { if (!phoneFrame()) return 1; const v = phoneSaved(); const z = v && Array.isArray(v.view) ? v.view[n] : LEVEL_VIEW_PHONE[n]; return typeof z === "number" && z > 0 ? z : 1; };
 const L2_AT = { ruins: [0.2445, 0.9247], sit: [0.774, 0.6787] }; // where level 2's two things are in the postcard (as above)
 const l2Item = id => levelSlots(1).find(b => b.id === id) || LEVEL_SLOTS[1].find(b => b.id === id);
 // what each level is. 1: the grass path past the arch, the arch building. 2 (Postcard v2.3, its own script: transitions.js
@@ -1138,6 +1149,7 @@ const LEVEL_KEY = "squish-levels-v2", LEVEL_KEY1 = "squish-level-v1"; // (v1: le
 const levelNow = () => LEVELS[Math.min(LEVELS.length - 1, micro.levelN || 0)];
 function levelSlots(n = micro.levelN || 0) {
   const ok = v => Array.isArray(v) && v.every(b => b && typeof b.x === "number");
+  if (phoneFrame()) { const v = phoneSaved(); return v && ok(v.levels[n]) ? v.levels[n] : (LEVEL_SLOTS_PHONE[n] || []); } // (a phone: its own layout)
   try { const v = JSON.parse(localStorage.getItem(LEVEL_KEY)); if (Array.isArray(v) && ok(v[n])) return v[n]; } catch (e) {}
   if (n === 0) try { const v = JSON.parse(localStorage.getItem(LEVEL_KEY1)); if (ok(v)) return v; } catch (e) {}
   return LEVEL_SLOTS[n] || [];

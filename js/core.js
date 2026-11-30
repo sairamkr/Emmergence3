@@ -168,13 +168,15 @@ let ENV = null;
 // the person; and, once he has split in two, the red-bordered landscape page the rest is played on
 const FR = { x: 0, y: 0, w: 1, h: 1, kind: "cell", grow: 0, land: 0 };
 const LAND_B = [70 / 1552, 60 / 1552, 72 / 1552, 74 / 1552]; // red border widths (top, right, bottom, left) as shares of the inner width
+// the phone's card (upright 2:3) rather than the wide one: levels then have their own layout (LEVEL_SLOTS_PHONE)
+const phoneFrame = () => !(innerWidth >= 821 && innerWidth >= innerHeight);
 function frameTarget(kind) {
   // the card on the site's page, sized as the Metamorphosis exploration's on the site: on a wide screen (821px and up,
   // wider than tall) a 4:3 card as large as fits with 48px all round, centred, with Back in the margin to its left;
   // otherwise (a phone, or any narrow or upright window) a 2:3 upright card 7px in from the sides, Back and the label
   // in a row above it
   { const W = innerWidth, H = innerHeight;
-    if (W >= 821 && W >= H) { const w = Math.min(W - 96, (H - 96) * 4 / 3), h = w * 3 / 4; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
+    if (!phoneFrame()) { const w = Math.min(W - 96, (H - 96) * 4 / 3), h = w * 3 / 4; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
     const top = 92; let w = W - 14, h = w * 1.5; if (top + h > H - 12) { h = H - top - 12; w = h / 1.5; }
     return { x: (W - w) / 2, y: Math.max(top, (H - h) / 2), w, h }; }
   const W = innerWidth, H = innerHeight, m = 0.045 * Math.min(W, H) + 6;
@@ -196,7 +198,7 @@ function updateFrame(dt, snap) {
   winEl.classList.toggle("land", FR.land > 0.01);
   { // the Back button and the label: to the left of the card, halfway down, on a wide screen; on a phone, in a row
     // above the card (as Metamorphosis on the site)
-    const full = !(innerWidth >= 821 && innerWidth >= innerHeight); siteEl.classList.toggle("side", !full); // (a phone: in a row above the card)
+    const full = phoneFrame(); siteEl.classList.toggle("side", !full); // (a phone: in a row above the card)
     if (full) Object.assign(siteEl.style, { left: Math.max(14, FR.x + 7) + "px", top: Math.max(8, FR.y - 38) + "px", right: "", transform: "" });
     else Object.assign(siteEl.style, { left: Math.max(16, FR.x - 172) + "px", top: FR.y + FR.h / 2 + "px", transform: "translateY(-50%)" }); // (Metamorphosis: 172px left of the card)
   }

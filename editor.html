@@ -62,8 +62,10 @@ li input[type=range] { flex: 1; accent-color: var(--pick); }
 <main>
   <div id="stage" aria-label="The level with its buildings"><canvas id="cv"></canvas></div>
   <aside>
+    <div class="tabs" aria-label="Card"><button type="button" data-form="wide">Wide (computer)</button><button type="button" data-form="phone">Phone</button></div>
     <div class="tabs" role="tablist" aria-label="Level"><button type="button" role="tab" data-lv="0">Level 1</button><button type="button" role="tab" data-lv="1">Level 2</button></div>
     <h2>Buildings</h2>
+    <div class="count" id="viewRow"><span>On a phone the view starts at</span><input type="range" id="view" min="0.25" max="1" step="0.01" style="flex:1;accent-color:var(--pick)" aria-label="How far back the view starts on a phone"><output id="viewOut">1.00</output></div>
     <div class="count" id="countRow"><span>Buildings in this level</span><button id="less" type="button" aria-label="One fewer building">−</button><output id="num" aria-live="polite">0</output><button id="more" type="button" aria-label="One more building">+</button></div>
     <ol id="list"></ol>
     <div class="row"><a class="btn" href="index.html">play</a><a class="btn" href="index.html#level2">play level 2 only</a></div>
@@ -73,7 +75,7 @@ li input[type=range] { flex: 1; accent-color: var(--pick); }
       <button id="clear" type="button">clear</button>
     </div>
     <p id="msg" role="status"></p>
-    <p class="note">"Copy as code" gives both levels to paste over LEVEL_SLOTS in js/environment-sequence.js, so they become the levels for everyone.</p>
+    <p class="note">"Copy as code" gives both levels to paste over LEVEL_SLOTS (or, in the Phone view, LEVEL_SLOTS_PHONE and LEVEL_VIEW_PHONE) in js/environment-sequence.js, so they become the levels for everyone.</p>
   </aside>
 </main>
 <script>
@@ -109,10 +111,26 @@ function load() {
   if (!(Array.isArray(v) && Array.isArray(v[0]))) try { const w = JSON.parse(localStorage.getItem(KEY1)); if (Array.isArray(w)) out[0] = fix(0, w); } catch (e) {}
   return out;
 }
-const levels = load(); let cur = 0, pick = 0;
+// the phone's own layout (its upright 2:3 card), and how far back each level's view starts there
+const KEYP = "squish-levels-phone-v1";
+const DEF_PHONE = [
+  [{ x: -0.573, y: 0.803, s: 1, zoom: true }, { x: 0.34, y: 0.8, s: 1.32, zoom: true }, { x: 1.3, y: 0.816, s: 1.9, zoom: false }],
+  [{ id: "ruins", x: 0.267, y: 0.87, zoom: false }, { id: "sit", x: 0.774, y: 0.679, zoom: false }],
+];
+const DEF_VIEW = [0.6, 0.5];
+function loadPhone() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(KEYP)); } catch (e) {}
+  const lv = v && Array.isArray(v.levels) ? v.levels : null;
+  return { levels: DEF_PHONE.map((d, i) => lv && Array.isArray(lv[i]) ? fix(i, lv[i]) : copyL(d)), view: DEF_VIEW.map((z, i) => v && Array.isArray(v.view) && typeof v.view[i] === "number" ? v.view[i] : z) };
+}
+const sets = { wide: load(), phone: loadPhone() };
+let form = location.hash === "#phone" ? "phone" : "wide", levels = form === "phone" ? sets.phone.levels : sets.wide, cur = 0, pick = 0;
 const r3 = v => +v.toFixed(3);
 const plain = (b, i) => i === 0 ? { x: r3(b.x), y: r3(b.y), s: +b.s.toFixed(2), zoom: !!b.zoom } : { id: b.id, x: r3(b.x), y: r3(b.y), zoom: !!b.zoom };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(levels.map((l, i) => l.map(b => plain(b, i))))); } catch (e) {} };
+const save = () => {
+  const out = levels.map((l, i) => l.map(b => plain(b, i)));
+  try { if (form === "phone") { sets.phone.levels = levels; localStorage.setItem(KEYP, JSON.stringify({ levels: out, view: sets.phone.view.map(z => +z.toFixed(2)) })); } else { sets.wide = levels; localStorage.setItem(KEY, JSON.stringify(out)); } } catch (e) {}
+};
 const items = () => levels[cur];
 
 const imgs = {};
@@ -137,9 +155,11 @@ function size() { const r = stage.getBoundingClientRect(); dpr = Math.min(2, dev
 new ResizeObserver(size).observe(stage);
 
 // the level as it ends up: pulled back once for each building that zooms out; a place in the first view (u, v) to here
-const kf = () => Math.pow(ZOOM_STEP, items().filter(b => b.zoom).length);
-const P = (u, v) => { const k = kf(); return [(0.5 + (u - 0.5) * k) * W, (ANCHOR + (v - ANCHOR) * k) * H]; };
-const unP = (x, y) => { const k = kf(); return [0.5 + (x / W - 0.5) / k, ANCHOR + (y / H - ANCHOR) / k]; };
+// (on a phone, the view starts further back; level 2's u is across its 4:3 postcard, centred, whatever the card's shape)
+const kf = () => (form === "phone" ? sets.phone.view[cur] : 1) * Math.pow(ZOOM_STEP, items().filter(b => b.zoom).length);
+const wid = () => cur === 1 ? H * 4 / 3 : W;
+const P = (u, v) => { const k = kf(); return [W / 2 + (u - 0.5) * k * wid(), (ANCHOR + (v - ANCHOR) * k) * H]; };
+const unP = (x, y) => { const k = kf(); return [0.5 + (x - W / 2) / (k * wid()), ANCHOR + (y / H - ANCHOR) / k]; };
 
 // each building's box here, in pixels
 function box(b) {
@@ -254,18 +274,31 @@ document.getElementById("more").onclick = () => {
   I.push({ x, y: 0.965, s: 1, zoom: false }); pick = I.length - 1; save(); list(); draw(); msg("");
 };
 document.getElementById("less").onclick = () => { const I = items(); if (!I.length) return; I.pop(); pick = Math.min(pick, I.length - 1); save(); list(); draw(); msg(I.length ? "" : "no buildings in this level"); };
-document.getElementById("defaults").onclick = () => { levels[cur] = copyL(DEF[cur]); pick = 0; save(); list(); draw(); msg("back to the defaults"); };
+document.getElementById("defaults").onclick = () => { levels[cur] = copyL((form === "phone" ? DEF_PHONE : DEF)[cur]); if (form === "phone") sets.phone.view[cur] = DEF_VIEW[cur]; pick = 0; save(); list(); draw(); viewUI(); msg("back to the defaults"); };
 document.getElementById("clear").onclick = () => { levels[cur] = []; pick = -1; save(); list(); draw(); msg("no buildings in this level"); };
 document.getElementById("copy").onclick = async () => {
   save();
   const one = (l, i) => "[" + l.map(b => { const p = plain(b, i); return "{ " + Object.entries(p).map(([k, v]) => k + ": " + JSON.stringify(v)).join(", ") + " }"; }).join(", ") + "]";
-  const code = "const LEVEL_SLOTS = [\n" + levels.map((l, i) => "  " + one(l, i) + ", // " + (i + 1)).join("\n") + "\n];";
+  const code = (form === "phone" ? "const LEVEL_SLOTS_PHONE = [\n" : "const LEVEL_SLOTS = [\n") + levels.map((l, i) => "  " + one(l, i) + ", // " + (i + 1)).join("\n") + "\n];"
+    + (form === "phone" ? "\nconst LEVEL_VIEW_PHONE = " + JSON.stringify(sets.phone.view.map(z => +z.toFixed(2))).replace(/,/g, ", ") + ";" : "");
   try { await navigator.clipboard.writeText(code); msg("copied"); } catch (e) { msg(code); }
 };
-const tabs = [...document.querySelectorAll(".tabs button")];
-function showLevel(n) { cur = n; pick = items().length ? 0 : -1; tabs.forEach((t, i) => t.setAttribute("aria-selected", i === n ? "true" : "false")); list(); draw(); msg(""); }
+const tabs = [...document.querySelectorAll(".tabs button[data-lv]")];
+function showLevel(n) { cur = n; pick = items().length ? 0 : -1; tabs.forEach((t, i) => t.setAttribute("aria-selected", i === n ? "true" : "false")); list(); draw(); msg(""); if (typeof viewUI === "function" && forms) viewUI(); }
 tabs.forEach((t, i) => t.addEventListener("click", () => showLevel(i)));
-showLevel(0); size();
+// the card: wide (a computer's 4:3) or a phone's upright 2:3, each with its own layout
+const forms = [...document.querySelectorAll("[data-form]")], viewEl = document.getElementById("view"), viewOut = document.getElementById("viewOut");
+function viewUI() { document.getElementById("viewRow").hidden = form !== "phone"; if (form === "phone") { viewEl.value = sets.phone.view[cur]; viewOut.textContent = (+sets.phone.view[cur]).toFixed(2); } }
+viewEl.addEventListener("input", () => { sets.phone.view[cur] = +viewEl.value; viewOut.textContent = (+viewEl.value).toFixed(2); draw(); });
+viewEl.addEventListener("change", save);
+function showForm(f) {
+  form = f; levels = f === "phone" ? sets.phone.levels : sets.wide;
+  forms.forEach(b => b.setAttribute("aria-selected", b.dataset.form === f ? "true" : "false"));
+  Object.assign(stage.style, f === "phone" ? { aspectRatio: "2 / 3", flex: "0 0 auto", height: "calc(100vh - 140px)" } : { aspectRatio: "", flex: "", height: "" });
+  showLevel(cur); viewUI(); requestAnimationFrame(size);
+}
+forms.forEach(b => b.addEventListener("click", () => showForm(b.dataset.form)));
+showLevel(0); showForm(form); size();
 </script>
 </body>
 </html>

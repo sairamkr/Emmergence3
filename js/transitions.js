@@ -326,7 +326,11 @@ function levelDone() {
 const ZOOM_STEP = 0.72;
 function zoomOut() { micro.lvZt = (micro.lvZt || 1) * ZOOM_STEP; }
 // a place in the level's first view (u across, v down, as the editor gives it) to where it is on the screen now
-function cardXY(u, v) { const k = micro.envLevel ? (micro.lvZ || 1) : 1; return [FR.x + (0.5 + (u - 0.5) * k) * FR.w, FR.y + (GROUND_Y + (v - GROUND_Y) * k) * FR.h]; }
+// (level 2's u is across its 4:3 postcard, whatever the card's shape: on a phone's upright card it is centred, and wider)
+function cardXY(u, v) {
+  const k = micro.envLevel ? (micro.lvZ || 1) : 1, wide = micro.envLevel && levelNow().script ? FR.h * 4 / 3 : FR.w;
+  return [FR.x + FR.w / 2 + (u - 0.5) * k * wide, FR.y + (GROUND_Y + (v - GROUND_Y) * k) * FR.h];
+}
 function updateLevels(dt) {
   if (!micro.envLevel) return;
   micro.lvZ = (micro.lvZ || 1) + ((micro.lvZt || 1) - (micro.lvZ || 1)) * (1 - Math.exp(-dt * 1.2));
@@ -353,9 +357,9 @@ function nextLevel() {
   fusions.length = 0; clearStains(); clearInk(); clearTalk();
   (micro.grass || []).forEach(m => scene.remove(m)); micro.grass = []; micro.grassRoll = null;
   micro.levelN = (micro.levelN || 0) + 1; micro.levelWait = 0; micro.envWalker = null; micro.lineZ = null;
-  micro.lvZ = micro.lvZt = 1; const L = levelNow(); micro.envZ = L.zoom || 1; micro.envCy = envCyFor(micro.envZ);
+  micro.lvZ = micro.lvZt = startZoom(micro.levelN); const L = levelNow(); micro.envZ = (L.zoom || 1) * micro.lvZ; micro.envCy = envCyFor(micro.envZ);
   for (let k = 0; k < 3; k++) framePeopleAtArch(); // (the new zoom, and the ledges)
-  micro.l2 = { bld: -1, sit: -1, domes: -1, rose: -1 }; micro.lvZ = micro.lvZt = 1;
+  micro.l2 = { bld: -1, sit: -1, domes: -1, rose: -1 };
   // one person on each ledge (level 2: one on the upper green block, one on the lower), or one at the left
   const ls = micro.ledgeW && micro.ledgeW.length ? micro.ledgeW : [null];
   ls.forEach((l, i) => personOn(i, l ? 0.55 - 0.15 * i : 0.15, i ? Math.PI : 0));
@@ -436,7 +440,8 @@ function drawFlood() {
   const B = f.phase === "out" && levelNow().blocks && levelNow().blocks[0];
   if (B) {
     z = ease(Math.min(1, f.t / FLOOD_OUT));
-    x0 += (FR.x + B.u0 * FR.w - x0) * z; x1 += (FR.x + B.u1 * FR.w - x1) * z; y0 += (FR.y + B.v * FR.h - y0) * z;
+    const [bx0, by0] = cardXY(B.u0, B.v), [bx1] = cardXY(B.u1, B.v);
+    x0 += (bx0 - x0) * z; x1 += (bx1 - x1) * z; y0 += (by0 - y0) * z; y1 += (cardXY(B.u1, 1)[1] - y1) * z;
   }
   floodQuad.position.set((x0 + x1) / 2, -(y0 + y1) / 2, 0); floodQuad.scale.set(x1 - x0, y1 - y0, 1);
   // the tiles: the card's height in rows of them, its width in columns, all shrinking with it
@@ -467,7 +472,7 @@ function updateJaliToEnvironment(dt, u) {
   const W = micro.envWalker, xOf = o => screenToTile(...toScreen(new THREE.Vector3(o.x, 0, o.z)))[0];
   if (!micro.envLevel && micro.envPathDone && W && cells.includes(W) && W.archPath) micro.envFollowX = xOf(W);
   // the arch out of view: the level starts, the camera locked where it is
-  if (envTappable() && !micro.envLevel) { micro.envLevel = true; micro.envFollowX = (micro.jPan || 0) + 0.55; }
+  if (envTappable() && !micro.envLevel) { micro.envLevel = true; micro.envFollowX = (micro.jPan || 0) + 0.55; micro.lvZ = 1; micro.lvZt = startZoom(0); } // (a phone: the view eases back to where level 1 starts)
   // as the first person walks out of the arch into the white: what to do, written in the white space of the card
   if (micro.envPathDone && (micro.envWhite || 0) > 0.8 && micro.cardHintT == null) micro.cardHintT = 0;
   if (micro.cardHintT != null) { const t0 = micro.cardHintT, t1 = (micro.cardHintT += dt); CARD_HINTS.forEach(([at, text]) => { if (t0 < at && t1 >= at) cardHint(text); }); }
