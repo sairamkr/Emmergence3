@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Level Editor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+/* The level editor for the grass-path level: where each building stands (in the order they go up) and how big.
+   It shows the locked view of the level: the white, the grass band, a person for scale, and the buildings. */
+:root {
+  --page: #8a8a8a; --card: #fbfaf7; --ink: #2b2a27; --soft: #6d6a64; --line: #d6d1c6;
+  --pick: #bf6a33; --panel: #f3efe6;
+  --hand: "Cormorant Garamond", Georgia, serif; --sans: "Source Sans 3", "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); font-family: var(--sans); }
+body { display: flex; flex-direction: column; min-height: 100%; padding: 12px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); gap: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; color: #fff; }
+h1 { font: italic 600 26px/1 var(--hand); margin: 0; }
+header p { margin: 0; font-size: 13px; color: #efece6; max-width: 62ch; }
+main { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+#stage { position: relative; flex: 1 1 560px; min-width: 0; aspect-ratio: 4 / 3; max-height: calc(100vh - 140px); background: var(--card); overflow: hidden; touch-action: none; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+aside { flex: 0 1 300px; min-width: 240px; background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+aside h2 { font: italic 600 20px/1 var(--hand); margin: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+button, a.btn { font: 600 13px/1 var(--sans); color: var(--ink); background: #fff; border: 1px solid var(--line); padding: 8px 11px; cursor: pointer; text-decoration: none; }
+button:hover, a.btn:hover { border-color: var(--ink); }
+button:focus-visible, a.btn:focus-visible, input:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+li { background: #fff; border: 1px solid var(--line); padding: 8px; display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 8px; align-items: center; cursor: pointer; }
+li.on { border-color: var(--pick); box-shadow: inset 3px 0 0 var(--pick); }
+li .n { font: italic 600 20px/1 var(--hand); color: var(--pick); }
+li .vals { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+li .tools { display: flex; gap: 4px; }
+li .tools button { padding: 4px 7px; font-size: 12px; }
+.count { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); padding: 8px 10px; }
+.count span { flex: 1; font-size: 13px; }
+.count output { font: italic 600 24px/1 var(--hand); color: var(--pick); min-width: 1.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.count button { padding: 4px 10px; font-size: 16px; }
+li label { grid-column: 2 / 4; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--soft); }
+li input[type=range] { flex: 1; accent-color: var(--pick); }
+.note { font-size: 12px; color: var(--soft); margin: 0; }
+#msg { font-size: 12px; color: var(--pick); min-height: 1em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Level editor</h1>
+  <p>Drag a building along the path to place it; drag its top handle (or use the slider) to size it. They go up in this order, one for each four people who meet, and the level has only as many as you set here: once they are all up, people stop meeting. Changes save in this browser and the piece uses them on its next start.</p>
+</header>
+<main>
+  <div id="stage" aria-label="The level: the grass path with the buildings on it"><canvas id="cv"></canvas></div>
+  <aside>
+    <h2>Buildings</h2>
+    <div class="count"><span>Buildings in this level</span><button id="less" type="button" aria-label="One fewer building">−</button><output id="num" aria-live="polite">0</output><button id="more" type="button" aria-label="One more building">+</button></div>
+    <ol id="list"></ol>
+    <div class="row">
+      <a class="btn" href="index.html">play</a>
+    </div>
+    <div class="row">
+      <button id="copy" type="button">copy as code</button>
+      <button id="defaults" type="button">defaults</button>
+      <button id="clear" type="button">clear</button>
+    </div>
+    <p id="msg" role="status"></p>
+    <p class="note">"Copy as code" gives the list to paste over LEVEL_DEFAULT in js/environment-sequence.js, so it becomes the level for everyone.</p>
+  </aside>
+</main>
+<script>
+// the same numbers as the piece (transitions.js / environment-sequence.js), so what is placed here is what plays
+const KEY = "squish-level-v1";
+const DEFAULT = [{ x: 0.22, s: 1 }, { x: 0.527, s: 1 }, { x: 0.86, s: 1.01 }];
+const FEET = 0.965;            // the feet line, in card heights down
+const PERSON = 0.5;            // a person's height, in card heights
+const BAND_TOP = FEET - 0.88 * 0.36 * PERSON; // the grass band's top edge
+const BLD_H = 0.66, BLD_W = 0.311;            // the whole building at size 1, in card heights (as it looks in the piece)
+// the arch building, put together from its pieces as in the piece (x, y, w, h in its 470 x 1064 collage; ground at 1056)
+const PARTS = [["bld2-blue.png", 30, 17, 292, 258], ["bld2-arch.png", 46, 267, 285, 458], ["bld2-frieze.png", 4, 117, 318, 187], ["bld2-arcade.png", 41, 725, 384, 328], ["bld2-pillar.png", 300, 4, 164, 1055]];
+const BW = 470, BH = 1064, BBASE = 1056;
+
+const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(v)) return v; } catch (e) {} return DEFAULT.map(b => ({ ...b })); };
+let level = load(), pick = level.length ? 0 : -1;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(level.map(b => ({ x: +b.x.toFixed(3), s: +b.s.toFixed(2) })))); } catch (e) {} };
+
+const imgs = {}; let pending = 0;
+const img = src => { if (!imgs[src]) { const i = new Image(); pending++; i.onload = i.onerror = () => { pending--; draw(); }; i.src = src; imgs[src] = i; } return imgs[src]; };
+PARTS.forEach(p => img(p[0])); img("green.jpg"); img("walk3.png"); img("bdisc.png");
+const ok = i => i && i.complete && i.naturalWidth;
+
+// the building drawn once, whole, so it can be scaled cheaply
+let bldCanvas = null;
+function building() {
+  if (bldCanvas || !PARTS.every(p => ok(imgs[p[0]]))) return bldCanvas;
+  bldCanvas = document.createElement("canvas"); bldCanvas.width = BW; bldCanvas.height = BH;
+  const x = bldCanvas.getContext("2d"); PARTS.forEach(([src, px, py, w, h]) => x.drawImage(imgs[src], px, py, w, h));
+  return bldCanvas;
+}
+
+const stage = document.getElementById("stage"), cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1;
+function size() { const r = stage.getBoundingClientRect(); dpr = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); draw(); }
+new ResizeObserver(size).observe(stage);
+
+// a building's box on the card, in pixels
+function box(b) { const h = BLD_H * b.s * H, w = BLD_W * b.s * H, cx = b.x * W, base = FEET * H; return { x: cx - w / 2, y: base - h * (BBASE / BH), w, h, cx, base }; }
+
+function draw() {
+  if (!W) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#fbfaf7"; ctx.fillRect(0, 0, W, H);
+  // the grass band, panels edge to edge, flush with the bottom
+  const g = imgs["green.jpg"], bt = BAND_TOP * H, pw = 1.9 / 4.2 * PERSON * H; // a panel: 1.9 of a person's size across, a person 4.2
+  for (let x = 0, k = 0; x < W; x += pw, k++) {
+    if (ok(g)) ctx.drawImage(g, x, bt, pw, H - bt); else { ctx.fillStyle = "#9a9a66"; ctx.fillRect(x, bt, pw, H - bt); }
+    ctx.fillStyle = `rgba(0,0,0,${[0, .05, -0, .03][k % 4]})`; ctx.fillRect(x, bt, pw, H - bt);
+  }
+  // the buildings, last raised drawn first so the first sits in front
+  const B = building();
+  [...level.keys()].reverse().forEach(i => {
+    const b = level[i], r = box(b);
+    if (B) ctx.drawImage(B, r.x, r.y, r.w, r.h); else { ctx.fillStyle = "#c9c2b4"; ctx.fillRect(r.x, r.y, r.w, r.h); }
+    const on = i === pick; ctx.strokeStyle = on ? "#bf6a33" : "rgba(43,42,39,.35)"; ctx.lineWidth = on ? 2 : 1; ctx.setLineDash(on ? [] : [4, 4]); ctx.strokeRect(r.x, r.y, r.w, r.base - r.y); ctx.setLineDash([]);
+    // its number and, picked, the size handle on top
+    ctx.fillStyle = on ? "#bf6a33" : "#2b2a27"; ctx.font = "italic 600 22px 'Cormorant Garamond', Georgia, serif"; ctx.textAlign = "center"; ctx.fillText(String(i + 1), r.cx, r.y - 8);
+    if (on) { ctx.fillStyle = "#bf6a33"; ctx.beginPath(); ctx.arc(r.x + r.w, r.y, 7, 0, Math.PI * 2); ctx.fill(); }
+  });
+  // a person for scale, at the left (not saved)
+  const wk = imgs["walk3.png"], hd = imgs["bdisc.png"];
+  if (ok(wk)) {
+    // the sheet's first frame (768px; feet at 708, the body's middle at 408) and the disc over it (centre 419, 140; 229 across)
+    const S = PERSON * H * 768 / 682, k = S / 768, fx = 0.06 * W, dx = fx - 408 * k, dy = FEET * H - 708 * k;
+    ctx.globalAlpha = 0.85; ctx.drawImage(wk, 0, 0, 768, 768, dx, dy, S, S);
+    if (ok(hd)) { const D = 229 * k; ctx.drawImage(hd, dx + 419 * k - D / 2, dy + 140 * k - D / 2, D, D); }
+    ctx.globalAlpha = 1;
+  }
+  // the feet line
+  ctx.strokeStyle = "rgba(43,42,39,.25)"; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(0, FEET * H); ctx.lineTo(W, FEET * H); ctx.stroke(); ctx.setLineDash([]);
+}
+
+// dragging: a building along the path, or its handle to size it
+let drag = null;
+const at = ev => { const r = stage.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+stage.addEventListener("pointerdown", ev => {
+  const [x, y] = at(ev);
+  if (pick >= 0) { const r = box(level[pick]); if (Math.hypot(x - (r.x + r.w), y - r.y) < 16) { drag = { kind: "size", i: pick, y0: y, s0: level[pick].s }; stage.setPointerCapture(ev.pointerId); return; } }
+  const hit = level.findIndex(b => { const r = box(b); return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.base; });
+  if (hit >= 0) { pick = hit; drag = { kind: "move", i: hit, dx: x - level[hit].x * W }; stage.setPointerCapture(ev.pointerId); list(); draw(); }
+});
+stage.addEventListener("pointermove", ev => {
+  if (!drag) return; const [x, y] = at(ev), b = level[drag.i];
+  if (drag.kind === "move") b.x = Math.max(0, Math.min(1, (x - drag.dx) / W));
+  else b.s = Math.max(0.3, Math.min(2.5, drag.s0 * (FEET * H - y) / Math.max(10, FEET * H - drag.y0)));
+  draw(); list();
+});
+const end = () => { if (drag) { drag = null; save(); } };
+stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end);
+
+// the list beside it
+const listEl = document.getElementById("list");
+function list() {
+  listEl.innerHTML = ""; document.getElementById("num").textContent = level.length; document.getElementById("less").disabled = !level.length;
+  level.forEach((b, i) => {
+    const li = document.createElement("li"); if (i === pick) li.className = "on";
+    li.innerHTML = `<span class="n">${i + 1}</span><span class="vals">at ${Math.round(b.x * 100)}% · size ${b.s.toFixed(2)}</span>
+      <span class="tools"><button type="button" data-a="up" aria-label="Earlier">↑</button><button type="button" data-a="down" aria-label="Later">↓</button><button type="button" data-a="del" aria-label="Remove">✕</button></span>
+      <label>size <input type="range" min="0.3" max="2.5" step="0.01" value="${b.s}" aria-label="Size of building ${i + 1}"></label>`;
+    li.addEventListener("click", ev => {
+      const a = ev.target.dataset && ev.target.dataset.a; pick = i;
+      if (a === "up" && i > 0) { [level[i - 1], level[i]] = [level[i], level[i - 1]]; pick = i - 1; }
+      if (a === "down" && i < level.length - 1) { [level[i + 1], level[i]] = [level[i], level[i + 1]]; pick = i + 1; }
+      if (a === "del") { level.splice(i, 1); pick = Math.min(pick, level.length - 1); }
+      if (a) save(); list(); draw();
+    });
+    li.querySelector("input").addEventListener("input", ev => { b.s = +ev.target.value; pick = i; draw(); li.querySelector(".vals").textContent = `at ${Math.round(b.x * 100)}% · size ${b.s.toFixed(2)}`; });
+    li.querySelector("input").addEventListener("change", save);
+    listEl.appendChild(li);
+  });
+}
+const msg = t => { document.getElementById("msg").textContent = t; };
+// one more: in the middle of the widest gap along the path; one fewer: the last to go up
+document.getElementById("more").onclick = () => {
+  const xs = [0, ...level.map(b => b.x).sort((a, b) => a - b), 1]; let x = 0.5, gap = -1;
+  for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > gap) { gap = xs[i] - xs[i - 1]; x = (xs[i] + xs[i - 1]) / 2; }
+  level.push({ x, s: 1 }); pick = level.length - 1; save(); list(); draw(); msg("");
+};
+document.getElementById("less").onclick = () => { if (!level.length) return; level.pop(); pick = Math.min(pick, level.length - 1); save(); list(); draw(); msg(level.length ? "" : "no buildings in this level"); };
+document.getElementById("defaults").onclick = () => { level = DEFAULT.map(b => ({ ...b })); pick = 0; save(); list(); draw(); msg("back to the defaults"); };
+document.getElementById("clear").onclick = () => { level = []; pick = -1; save(); list(); draw(); msg("no buildings in this level"); };
+document.getElementById("copy").onclick = async () => {
+  const code = "const LEVEL_DEFAULT = " + JSON.stringify(level.map(b => ({ x: +b.x.toFixed(3), s: +b.s.toFixed(2) }))).replace(/"(\w)":/g, "$1: ").replace(/,/g, ", ").replace(/\{/g, "{ ").replace(/\}/g, " }") + ";";
+  try { await navigator.clipboard.writeText(code); msg("copied"); } catch (e) { msg(code); }
+};
+list(); size();
+</script>
+</body>
+</html>

@@ -5,12 +5,11 @@
 //   1. start -> cells        after the first split the ground turns from black to white and the torn edge goes
 //   2. cells -> jali         once the card is full: the D chime, the fade to grey, and the moment presses go to the jali
 //   3. cells -> environment  the green page coming through, and the old pull-back to the map (SWITCHED OFF)
-//   4. jali -> environment   presses 9 and 10: the camera moves on right past the jali to a green-washed jali strip and
-//                            a carved pillar (no cells past it), then a green tile of the olive paper flush against the
-//                            pillar. Taps then split the green tiles; the second split takes the camera on until the
-//                            pillar is gone, zooms out, then plays the D chime and turns the black white. The tiles fill
-//                            one row of four; then a person walks in and taps pop people in two; each creature that
-//                            dies lays a green tile and a person steps out of it (4b)
+//   4. jali -> environment   press 9: the arch gateway, after the last column of jali panels, at the right of the view.
+//                            A moment later a person steps out from behind its jamb, through the dark doorway, and walks
+//                            on to the right, the camera following, laying a line of grass blocks as they go; where they
+//                            stop, the D chime and the whole picture turns white; then the view pulls back and taps pop
+//                            people in two (4b)
 // ====================================================================================================================
 
 // ---------- 1. start -> cells ----------
@@ -59,171 +58,235 @@ function updatePullBack(dt, u, cs, cx, cy) {
 }
 
 // ---------- 4. jali -> environment ----------
-// Once the jali is done (press 8), the camera moves on right. Press 9: a strip of green-washed jali and a carved pillar,
-// straight on from the last jali piece. Past the pillar: black. Press 10: a tile of the olive
-// painted paper (the environment's ground), flush against the pillar, low down. From then on a tap splits a green tile:
-// a new tile, cut from another part of the paper, slides out flush beside it. The second split sends the camera on right until
-// the pillar is out of view, then it zooms out, and then the D chime plays and the black turns white.
-const ENV_STRIP_TEX = new THREE.TextureLoader().load("jalistrip.png"), ENV_COLUMN_TEX = new THREE.TextureLoader().load("column.png"), ENV_OLIVE_TEX = new THREE.TextureLoader().load("green.jpg");
-const ENV_PRESSES = 10; // the last press of the transition; after this, presses split the green tiles
-const TILE_MAX = 24, TILE_GAP = 0; // the most green tiles, and the gap between them (in card heights): flush
-// the green tiles fill one row of four first. Once all four are down (and the white has come), a person walks in onto
-// them, and from then on taps pop the people in two, as in the environment. After that the green only grows where
-// creatures die: each death lays a tile there, and a person steps out of it (tileFromDeath)
-const BLOCK_COLS = 4, BLOCK_ROWS = [0], BLOCK_N = BLOCK_COLS * BLOCK_ROWS.length;
-const inBlock = (i, j) => i >= 0 && i < BLOCK_COLS && BLOCK_ROWS.includes(j);
-// the strip and the pillar each as tall as the card, at their own proportions; a green tile 0.56 card-heights wide and
-// 0.4 high. In card widths, measured from the jali card's left edge (the last jali piece ends near 2.76), so they come
-// out the same on a wide card or a tall phone one
-function envStrips() { const Ac = FR.w / FR.h; return { x0: 2.66, gw: 223 / 1305 / Ac, cw: 200 / 1315 / Ac, ow: 0.56 / Ac }; }
-const pillarEdge = () => { const s = envStrips(); return s.x0 + s.gw + s.cw; };
-// where the camera goes: press 9 brings the strip and pillar in with a little black beyond them; press 10 the green tile;
-// after the second split, on until the pillar has gone off the left (and further as it zooms out, so it stays gone)
+// Once the jali is done (press 8: four columns of carved panels, jali-sequence.js), press 9 sets the arch gateway down
+// straight after the last column, as tall as the card, and the camera glides on until it stands at the right of the
+// view, the jali beside it, its doorway running off the edge (your mockup). A moment later the first person steps out
+// from behind the arch's jamb. As they step out of it, the grass band rolls out from the doorway to the right of the
+// view, the D chime plays, and the black turns white: the jali's holes, the doorway and all round go white, the carving
+// stays (your Transition previs). They walk on a little and stop; from then on people keep to the line of the grass, and
+// the camera follows them along it, the band rolling on ahead. Two pictures make the arch: arch.jpg, the whole of it, drawn
+// behind everything; archfront.png, only its frame (the doorway clear), drawn over whoever is inside the doorway, so they
+// can be behind the jamb.
+const ARCH_TEX = new THREE.TextureLoader().load("arch.jpg");
+const ARCH_FRONT_TEX = new THREE.TextureLoader().load("archfront.png"); ARCH_FRONT_TEX.encoding = THREE.sRGBEncoding;
+const ARCH_ASP = 636 / 1491, ARCH_FRONT_TOP = 116 / 1491; // the arch's width to its height; where the front picture starts down it
+const ENV_PRESSES = 9;     // the arch's press; after it, presses go to the people
+const GROUND_Y = 0.985;    // the arch's floor, in card heights down it: where people stand
+const PERSON_H = 0.5;      // how tall a person stands, in card heights (the arch is 1)
+const ARCH_AT = 0.71;      // where the arch's right edge stands across the view (the jali to its left)
+const DOOR_X = 0.47;       // the doorway's left edge (the jamb's inner face), across the arch: the grass starts here
+// the arch, in card widths from the jali card's left edge: its left edge and its width (it is as tall as the card)
+function archRect() { const Ac = FR.w / FR.h; return { x: jaliPanelsEnd(), w: ARCH_ASP / Ac }; }
+// where the camera goes: the arch's right edge ARCH_AT across the view; later following the people along the line
 function envPanTarget(stage) {
-  const s = envStrips();
-  if (micro.envMoveOn) return pillarEdge() + 0.03 - 0.5 + 0.5 / (micro.envZ || 1);
-  return stage <= 9 ? s.x0 + s.gw + s.cw - 0.85 : s.x0 + s.gw + s.cw + s.ow - 0.92;
+  const a = archRect(), base = a.x + a.w - ARCH_AT;
+  return micro.envFollowX == null ? base : Math.max(base, micro.envFollowX - 0.55);
 }
-function resetJaliToEnvironment() { micro.envWhite = 0; micro.envChimed = false; micro.tiles = []; micro.envSplits = 0; micro.envMoveOn = false; micro.envZoomGo = false; micro.envZ = 1; micro.envCy = 0.5; micro.envPeople = false; }
+const GRASS_PATH = 0.8; // how far past the arch the first person walks before stopping, in card widths (the camera following, so the arch goes out of view)
+const PATH_SPEED = 1.3; // how fast the first person walks out (in their own sizes a second)
+const GRASS_TEX = new THREE.TextureLoader().load("green.jpg"); GRASS_TEX.encoding = THREE.sRGBEncoding;
+// the grass: flat panels of the olive paper standing face on, side by side in one band, as in your Postcard 4, the
+// walker's feet a little below its top edge; each panel a touch lighter or darker than the next, so the joins show
+const GRASS_GEO = new THREE.PlaneGeometry(1, 1.6); GRASS_GEO.translate(0.5, 0.08, 0); // from its left edge; its top 0.88 of a band above the feet line, and on down well past the card's foot (cut off there: flush)
+const grassMats = [1, 0.95, 1.03, 0.97].map(k => new THREE.MeshBasicMaterial({ map: GRASS_TEX, color: new THREE.Color(k, k, k), depthTest: false, depthWrite: false })); // drawn first, behind the people
+const GRASS_BAND = 0.36; // the band's height, of a person's height (the previs)
+const grassM = new THREE.Matrix4(), grassS = new THREE.Vector3();
+// a panel of the band, from x0 along, width w, at depth z; it grows down from the feet line into place
+function layGrass(x0, z, w, personH) {
+  const m = new THREE.Mesh(GRASS_GEO, grassMats[micro.grass.length % grassMats.length]); m.matrixAutoUpdate = false; m.frustumCulled = false;
+  m.renderOrder = -1; m.userData = { t: 0, x0, z, w, h: GRASS_BAND * personH }; scene.add(m); micro.grass.push(m); placeGrass(m, 0); return m;
+}
+function placeGrass(m, k) {
+  const u = m.userData; m.matrix.makeTranslation(u.x0, 0, u.z).multiply(UPRIGHT).multiply(grassM.makeScale(u.w, Math.max(0.001, u.h * k), 1)); m.matrixWorldNeedsUpdate = true;
+}
+// the band rolling out to the right edge of the view (and on, as the camera follows): a panel at a time
+function rollGrass(dt) {
+  const G = micro.grassRoll; if (!G) return;
+  const want = screenToTile(FR.x + FR.w * 1.02, 0)[0], g = groundOf(want, GROUND_Y - 0.02); if (!g) return;
+  G.t -= dt; while (G.t <= 0 && G.end < g.x) { layGrass(G.end, G.z, G.w, G.h); G.end += G.w; G.t += 0.05; }
+  if (G.t < 0) G.t = 0;
+}
+// the view's height (no pulling back now: the view stays as it is)
+const envCyFor = Z => GROUND_Y - (GROUND_Y - 0.5) / Z;
+function resetJaliToEnvironment() { (micro.grass || []).forEach(m => scene.remove(m)); micro.grass = []; micro.grassRoll = null; micro.envTapHint = false; micro.envLevel = false; micro.lineZ = null; micro.envFollowX = null; micro.envPathDone = false; micro.envWhite = 0; micro.envChimed = false; micro.envArchT = -1; micro.envWalker = null; micro.envSplitSeen = false; micro.envZoomGo = false; micro.envZ = 1; micro.envCy = 0.5; micro.envPeople = false; }
 function jaliToEnvironmentPress(ev) {
-  if ((micro.jStage || 0) >= ENV_PRESSES) return greenTileTap(ev);
-  micro.jStage = (micro.jStage || 0) + 1;
-  if (micro.jStage === ENV_PRESSES) micro.tiles = [{ i: 0, j: 0, fi: 0, fj: 0, t: 1, u0: 0, v0: 0, sc: 1 }]; // the first green tile
-  else if (!playSound(CRACK, 0.6)) pop();
-  buzz([12, 40, 20]);
+  if ((micro.jStage || 0) >= ENV_PRESSES) return;   // after the arch: taps go to the people (environment-sequence.js)
+  micro.jStage = (micro.jStage || 0) + 1; micro.envArchT = 0;
+  if (!playSound(CRACK, 0.6)) pop(); buzz([12, 40, 20]);
 }
-// a green tile's place: tiles sit on a grid running right (i) and up or down (j) from the first one, beside the pillar
-function tileSlot(i, j) { const s = envStrips(); return { x: pillarEdge() + i * s.ow, y: 0.6 + j * 0.4 }; }
-// a tap on the screen, in the same units as the tiles (card widths across, card heights down)
-function envWorld(cx, cy) { const Z = micro.envZ || 1; return { x: (micro.jPan || 0) + 0.5 + ((cx - FR.x) / FR.w - 0.5) / Z, y: (micro.envCy || 0.5) + ((cy - FR.y) / FR.h - 0.5) / Z }; }
-function greenTileTap(ev) {
-  const T = micro.tiles; if (!T.length || T.length >= TILE_MAX) return;
-  // the tile under the finger, or the nearest one
-  const w = envWorld(ev.clientX, ev.clientY), s = envStrips();
-  let tile = null, bd = 1e9;
-  for (const t of T) { const p = tileSlot(t.i, t.j), d = Math.hypot((p.x + s.ow / 2 - w.x) * FR.w / FR.h, p.y + 0.2 - w.y); if (d < bd) { bd = d; tile = t; } }
-  // where the new one goes: the nearest free place in the row of four (never back into the pillar)
-  if (T.length >= BLOCK_N) return;
-  const taken = new Set(T.map(t => t.i + "," + t.j)); let spot = null, sd = 1e9;
-  for (let i = 0; i < BLOCK_COLS; i++) for (const j of BLOCK_ROWS) if (!taken.has(i + "," + j)) {
-    const d = Math.abs(i - tile.i) + Math.abs(j - tile.j) + Math.random() * 0.5; if (d < sd) { sd = d; spot = [i, j]; }
-  }
-  if (!spot) return;
-  const sc = rnd(0.6, 0.8); // its patch of the paper, kept inside the photo
-  T.push({ i: spot[0], j: spot[1], fi: tile.i, fj: tile.j, t: 0, u0: rnd(0, 1 - sc), v0: rnd(0, 1 - 0.52 * sc), sc });
-  micro.envSplits = (micro.envSplits || 0) + 1;
-  if (micro.envSplits === 2) micro.envMoveOn = true;   // the second split: on right, then out, then white
-  pop(); buzz([10, 30, 14]);
-}
-// ---------- 4b. people on the green ----------
-// When the row of four is down and the white has come, the environment's people are drawn over the tiles. The paper
-// world is pinned to the tiles (its middle at the first tile, a person a little shorter than a tile is tall), so as the
-// view zooms out to fit the green, people stay where they stand on it. They are kept on the green.
+// ---------- 4b. people at the arch ----------
+// The environment's people, drawn over the screen shader. The paper world is pinned to the arch (its middle at the foot
+// of the doorway, a person PERSON_H of the card tall), so as the view pulls back people stay where they stand. They are
+// kept on a band of ground from the jamb to the right of the view.
 const envPeopleOn = () => !!micro.envPeople;
+// people can be tapped only once the arch has gone out of view; from then on it is a level: the camera stays put on the
+// grass path, people keep to it within the view, and nothing is drawn behind it but the white (micro.envLevel)
+const envTappable = () => envPeopleOn() && (micro.envLevel || ((micro.envWhite || 0) >= 1 && (micro.jPan || 0) >= archRect().x + archRect().w + 0.003));
 const tileToScreen = (wx, wy) => { const Z = micro.envZ || 1; return [FR.x + ((wx - (micro.jPan || 0) - 0.5) * Z + 0.5) * FR.w, FR.y + ((wy - (micro.envCy || 0.5)) * Z + 0.5) * FR.h]; };
 const screenToTile = (sx, sy) => { const Z = micro.envZ || 1; return [(micro.jPan || 0) + 0.5 + ((sx - FR.x) / FR.w - 0.5) / Z, (micro.envCy || 0.5) + ((sy - FR.y) / FR.h - 0.5) / Z]; };
 const groundAt = (sx, sy) => floorAt(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1);
-function tilesBox() { // the green, in tile units: x across in card widths, y down in card heights
-  const s = envStrips(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const t of micro.tiles) { const p = tileSlot(t.i, t.j); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + s.ow); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y + 0.4); }
-  return { x0, x1, y0, y1 };
-}
-function framePeopleOnTiles() {
-  const R = CFG.people.firstSize, s = envStrips(), tileH = 0.4 * (micro.envZ || 1) * FR.h;
-  // size: a person 0.84 of a tile's height
+const groundOf = (wx, wy) => { const [sx, sy] = tileToScreen(wx, wy); return groundAt(sx, sy); };
+function framePeopleAtArch() {
+  const R = CFG.people.firstSize, Z = micro.envZ || 1, a = archRect(), want = PERSON_H * Z * FR.h;
+  // size: a person PERSON_H of the card tall (at this zoom)
   for (let k = 0; k < 2; k++) {
-    const a = toScreen(new THREE.Vector3(0, 0, 0)), b = toScreen(new THREE.Vector3(0, 1, 0)), unit = Math.abs(a[1] - b[1]);
-    introZoom *= FIG_H * R * unit / (0.84 * tileH); fitCamera();
+    const p = toScreen(new THREE.Vector3(0, 0, 0)), q = toScreen(new THREE.Vector3(0, 1, 0)), unit = Math.abs(p[1] - q[1]);
+    introZoom *= FIG_H * R * unit / want; fitCamera();
   }
-  // place: the paper world's middle sits at the first tile's middle
-  const [ax, ay] = tileToScreen(pillarEdge() + s.ow / 2, 0.8), g = groundAt(ax, ay);
-  if (g) { introCX -= g.x; introCZ -= g.z; fitCamera(); }
-  // their ground: the green
-  const bx = tilesBox(), [sx0, sy0] = tileToScreen(bx.x0, bx.y0), [sx1, sy1] = tileToScreen(bx.x1, bx.y1), p0 = groundAt(sx0, sy0), p1 = groundAt(sx1, sy1);
+  // place: the paper world's middle at the foot of the doorway
+  const g = groundOf(a.x + a.w * 0.7, GROUND_Y - 0.03); if (g) { introCX -= g.x; introCZ -= g.z; fitCamera(); }
+  // their ground: a band along the arch's floor, from behind its jamb to the right of the view; once all is white,
+  // the whole width of the view and deeper
+  // (once it is white, from the doorway on, a way past the right of the view, so they can lead the camera along)
+  const wh = (micro.envWhite || 0) >= 1, lv = micro.envLevel;
+  const xl = lv ? screenToTile(FR.x + FR.w * 0.03, 0)[0] : wh ? a.x + a.w * DOOR_X : a.x + a.w * 0.21;
+  const xr = screenToTile(FR.x + FR.w * 0.97, 0)[0] + (micro.envPathDone && !lv ? 0.5 : 0); // (out of the doorway: room past the view, the camera following; in the level: the view)
+  const p0 = groundOf(xl, GROUND_Y - 0.08), p1 = groundOf(xr, GROUND_Y + 0.02);
   if (p0 && p1) Object.assign(BOUNDS, { x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) });
+  // the birds' sky: the ground under the whole card (in from its sides a little, and well down from its top, as they fly
+  // up above the ground they are over)
+  const cs = [[0.08, 0.3], [0.92, 0.3], [0.08, 0.95], [0.92, 0.95]].map(([u, v]) => groundAt(FR.x + u * FR.w, FR.y + v * FR.h)).filter(Boolean);
+  if (cs.length === 4) Object.assign(SKY_BOUNDS, { x0: Math.min(...cs.map(g => g.x)), x1: Math.max(...cs.map(g => g.x)), z0: Math.min(...cs.map(g => g.z)), z1: Math.max(...cs.map(g => g.z)) });
+  // the sun follows them, so the creatures' shadows are worked out wherever they are
+  const cx = (BOUNDS.x0 + BOUNDS.x1) / 2, cz = (BOUNDS.z0 + BOUNDS.z1) / 2, half = Math.max(BOUNDS.x1 - BOUNDS.x0, BOUNDS.z1 - BOUNDS.z0) / 2 + 14;
+  sun.target.position.set(cx, 0, cz); sun.position.set(cx - 9, 22, cz - 4); sun.target.updateMatrixWorld();
+  const sc = sun.shadow.camera; if (Math.abs(sc.right - half) > 0.5) { Object.assign(sc, { left: -half, right: half, top: half, bottom: -half }); sc.updateProjectionMatrix(); }
+  shadowCatcher.position.set(cx, 0.004, cz); shadowCatcher.scale.set(half * 2.4, half * 2.4, 1);
 }
-function startPeopleOnTiles() {
-  micro.envPeople = true; framePeopleOnTiles();
-  const b = BOUNDS, R = CFG.people.firstSize, x = b.x0 - R * 1.6;
-  const o = makeCell(x, (b.z0 + b.z1) / 2 + (b.z1 - b.z0) * 0.12, R, Math.floor(rnd(0, MAPS.length)));
-  o.walking = true; o.wand = 0; o.vx = R * 2.4; o.dir = 1; o.walkT = ((b.x0 + b.x1) / 2 - x) / (R * 0.9); // walks in from the left to the middle
-  hint("tap a person to pop them in two");
+// a person has been popped in two: the first time a bird flies up out of the frame from where they stood (birdFliesOff
+// in environment-sequence.js; only if the creatures are on)
+function envPersonSplit(o) { if (micro.envSplitSeen) return false; micro.envSplitSeen = true; birdFliesOff(o.x, o.z, o.tile); return CREATURES; } // true: the bird is this split's creature
+// the first person: from behind the jamb (hidden by the arch's frame), through the dark of the doorway, and on to the
+// right, laying grass from the doorway on; GRASS_PATH past the arch they stop
+function startPeopleAtArch() {
+  micro.envPeople = true; framePeopleAtArch();
+  const a = archRect(), R = CFG.people.firstSize;
+  const pts = [[a.x + a.w * 0.27, GROUND_Y - 0.02], [a.x + a.w * 0.74, GROUND_Y - 0.02]].map(([x, y]) => groundOf(x, y));
+  if (pts.some(p => !p)) return;
+  const o = makeCell(pts[0].x, pts[0].z, R, Math.floor(rnd(0, MAPS.length))); o.onGreen = true;
+  o.walking = true; o.walkT = 1e9; o.dir = 1; o.archPath = pts.slice(1); // followed in updatePeopleAtArch
+  const ae = groundOf(a.x + a.w * DOOR_X, GROUND_Y - 0.02); // the grass starts at the doorway's edge, where they step out
+  o.grassFrom = ae ? ae.x : pts[1].x; o.grassTo = null; o.grassZ = pts[1].z; o.grassN = 0;
+  micro.lineZ = pts[1].z; // everyone after keeps to this line
+  micro.envWalker = o; // once they stop: the D chime and the white, then the view pulls back (updateJaliToEnvironment)
 }
-// a creature has died here: a green tile is laid where it fell (or the nearest free place), and a person steps out of it
+// a creature has died: a person steps out where it fell, the reaction-diffusion ink spreading from their feet
+// (the name is from when a death laid a green tile)
 function tileFromDeath(c) {
-  if (!envPeopleOn() || micro.tiles.length >= TILE_MAX) return;
-  const s = envStrips(), [sx, sy] = toScreen(new THREE.Vector3(c.x, 0, c.z)), [wx, wy] = screenToTile(sx, sy);
-  const i0 = Math.floor((wx - pillarEdge()) / s.ow), j0 = Math.floor((wy - 0.6) / 0.4);
-  const taken = new Set(micro.tiles.map(t => t.i + "," + t.j)); let spot = null, sd = 1e9;
-  for (let i = Math.max(0, i0 - 6); i <= i0 + 6; i++) for (let j = j0 - 6; j <= j0 + 6; j++) if (!taken.has(i + "," + j)) {
-    const d = Math.hypot(i - i0, (j - j0) * 0.7) + Math.random() * 0.3; if (d < sd) { sd = d; spot = [i, j]; }
-  }
-  if (!spot) return;
-  const sc = rnd(0.6, 0.8);
-  micro.tiles.push({ i: spot[0], j: spot[1], fi: spot[0], fj: spot[1], t: 1, u0: rnd(0, 1 - sc), v0: rnd(0, 1 - 0.52 * sc), sc, born: 0 });
-  // the person, from the middle of the new tile
-  const p = tileSlot(spot[0], spot[1]), [px, py] = tileToScreen(p.x + s.ow / 2, p.y + 0.3), g = groundAt(px, py);
-  if (g) { const o = makeCell(g.x, g.z, CFG.people.firstSize, c.tile ?? Math.floor(rnd(0, MAPS.length))); o.onGreen = true; o.sx = 0.6; o.sy = 1.4; }
+  if (!envPeopleOn()) return;
+  const o = makeCell(c.x, c.z, CFG.people.firstSize, c.tile ?? Math.floor(rnd(0, MAPS.length))); o.onGreen = true; o.sx = 0.6; o.sy = 1.4;
+  inkAt(c.x, c.z, inkSize(o));
   pop(); buzz([10, 20, 10]);
 }
-// every frame once they are on: the camera kept pinned, and everyone kept on the green (once they have stepped onto it)
-function updatePeopleOnTiles(dt) {
-  framePeopleOnTiles();
-  const b = BOUNDS;
+// every frame once they are on: the camera kept pinned, the first one led along their path, everyone kept on their
+// ground, and whoever stands inside the doorway (behind the arch's floor line, between its sides) marked to be drawn
+// behind the arch's frame
+function updatePeopleAtArch(dt) {
+  framePeopleAtArch();
+  const b = BOUNDS, a = archRect(), [, floorY] = tileToScreen(0, GROUND_Y - 0.006), [ax0] = tileToScreen(a.x, 0), [ax1] = tileToScreen(a.x + a.w, 0);
   for (const o of cells) {
-    if (o.fusing) continue;
-    const m = o.giant ? Math.min(o.R * 0.9, (b.x1 - b.x0) * 0.3) : o.R * 0.9;
-    if (!o.onGreen) { if (o.x > b.x0 + m) o.onGreen = true; else continue; }
-    if (o.x < b.x0 + m) o.vx += (b.x0 + m - o.x) * 14 * dt; if (o.x > b.x1 - m) o.vx -= (o.x - b.x1 + m) * 14 * dt;
-    if (o.z < b.z0 + m) o.vz += (b.z0 + m - o.z) * 14 * dt; if (o.z > b.z1 - m) o.vz -= (o.z - b.z1 + m) * 14 * dt;
-  }
-}
-// drawn over the tiles: the screen shader first, then the paper world without its ground, kept inside the card
-function renderPeopleOnTiles() {
-  renderer.setRenderTarget(null); renderer.autoClear = true; renderer.clear(); layerMicro();
-  const bg = scene.background; scene.background = null; floor.visible = false;
-  renderer.autoClear = false; renderer.clearDepth();
-  renderer.setScissorTest(true); renderer.setScissor(FR.x, innerHeight - FR.y - FR.h, FR.w, FR.h);
-  renderer.render(scene, camera);
-  renderer.setScissorTest(false); renderer.autoClear = true; floor.visible = true; scene.background = bg;
-}
-
-// how far out the view has to be to keep every tile in sight, the pillar just off the left
-function envFitZoom() {
-  const s = envStrips(); let x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (const t of micro.tiles) { const p = tileSlot(t.i, t.j); x1 = Math.max(x1, p.x + s.ow); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y + 0.4); }
-  return Math.max(0.2, Math.min(0.62, 1 / (x1 - pillarEdge() + 0.12), 1 / (y1 - y0 + 0.2)));
-}
-// every frame while the tissue is up: tiles sliding out; after the second split the camera on right, then out, then the
-// D chime and the black turning white
-function updateJaliToEnvironment(dt, u) {
-  const s = envStrips(); u.jStrip.value.set(s.gw, s.cw, s.ow, s.x0);
-  const T = micro.tiles || [];
-  if (micro.envMoveOn) {
-    if (!micro.envZoomGo && Math.abs(panTarget() - (micro.jPan || 0)) < 0.03) micro.envZoomGo = true;   // the pillar is out of view
-    if (micro.envZoomGo) {
-      const Zt = envFitZoom(); let y0 = 1e9, y1 = -1e9;
-      for (const t of T) { const p = tileSlot(t.i, t.j); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y + 0.4); }
-      const k = 1 - Math.exp(-dt * 1.6);
-      micro.envZ += (Zt - micro.envZ) * k; micro.envCy += ((y0 + y1) / 2 - micro.envCy) * k;
-      if (Math.abs(micro.envZ - Zt) < 0.02 || micro.envWhite > 0) {                         // zoomed out: the D chime, and the black turns white
-        if (!micro.envChimed) { micro.envChimed = true; chimeFirst(); }
-        micro.envWhite = Math.min(1, (micro.envWhite || 0) + dt / 1.2);
+    if (o.archPath) {
+      const t = o.archPath[0], dx = t.x - o.x, dz = t.z - o.z, d = Math.hypot(dx, dz);
+      if (d < o.R * 0.35) { o.archPath.shift(); if (!o.archPath.length) { o.archPath = null; o.walking = false; o.walkT = rnd(1, 2); } }
+      else { // an unhurried walk: their speed eased towards PATH_SPEED along the way
+        const sp = o.R * PATH_SPEED, k = Math.min(1, dt * 4);
+        o.wand = Math.atan2(dz, dx); o.walking = true; o.walkT = 1e9; o.vx += (dx / d * sp - o.vx) * k; o.vz += (dz / d * sp - o.vz) * k;
       }
     }
+    if (o === micro.envWalker && o.grassFrom != null) {
+      // stepping out of the jamb: the band rolls out to the right, the D chime, the white (updateJaliToEnvironment)
+      if (!micro.grassRoll && o.x > o.grassFrom - o.R * 0.3) { micro.grassRoll = { end: o.grassFrom, z: o.grassZ - o.R * 0.05, w: o.R * 1.9, h: FIG_H * o.R, t: 0 }; micro.envPathDone = true; }
+      // then on, GRASS_PATH past the arch, and stop
+      if (!o.archPath && o.grassTo == null) { const g = groundOf(a.x + a.w + GRASS_PATH, GROUND_Y - 0.02); if (g) { o.grassTo = g.x; o.archPath = [g]; } }
+      if (o.grassTo != null && !o.archPath) o.grassFrom = null;
+    }
+    // (any part of them, the rolling head too, still over the arch: so they are behind it until wholly clear of it)
+    const [fx, fy] = toScreen(new THREE.Vector3(o.x, 0, o.z)), mw = FIG_S * o.R * 0.34;
+    const [fl] = toScreen(new THREE.Vector3(o.x - mw, 0, o.z)), [fr] = toScreen(new THREE.Vector3(o.x + mw, 0, o.z));
+    const inside = fy < floorY && Math.max(fl, fr) > ax0 && Math.min(fl, fr) < ax1;
+    if (inside !== o.inside) { o.inside = inside; for (const m of [...o.figs, ...(o.heads || [])]) { if (inside) m.layers.enable(1); else m.layers.disable(1); } }
+    if (o.fusing) continue;
+    if (micro.lineZ != null) { o.z = micro.lineZ; o.vz = 0; if (Math.abs(Math.cos(o.wand)) < 0.99) o.wand = Math.cos(o.wand) >= 0 ? 0 : Math.PI; } // only along the line, left or right
+    const m = Math.min(o.R * 0.9, (b.x1 - b.x0) * 0.3), mz = Math.min(o.R * 0.9, (b.z1 - b.z0) * 0.3);
+    if (!o.onGreen) { if (o.x > b.x0 + m) o.onGreen = true; else continue; }
+    if (o.x < b.x0 + m) o.vx += (b.x0 + m - o.x) * 14 * dt; if (o.x > b.x1 - m) o.vx -= (o.x - b.x1 + m) * 14 * dt;
+    if (o.z < b.z0 + mz) o.vz += (b.z0 + mz - o.z) * 14 * dt; if (o.z > b.z1 - mz) o.vz -= (o.z - b.z1 + mz) * 14 * dt;
   }
-  u.envWhite.value = smooth(micro.envWhite || 0); u.envView.value.set(micro.envZ || 1, micro.envCy || 0.5);
-  const gx = TILE_GAP * FR.h / FR.w;
-  T.forEach((t, n) => {
-    t.t = Math.min(1, t.t + dt / 0.35);
-    const a = tileSlot(t.fi, t.fj), b = tileSlot(t.i, t.j), e = ease(t.t), x = a.x + (b.x - a.x) * e, y = a.y + (b.y - a.y) * e;
-    u.envTiles.value[n].set(x, y + TILE_GAP, s.ow - gx, 0.4 - TILE_GAP);
-    u.envTileUV.value[n].set(t.u0, t.v0, t.sc, 0);
-  });
-  u.envTileN.value = T.length;
-  // the row of four down, slid home, zoomed and white: send in a person
-  if (!micro.envPeople && T.length >= BLOCK_N && T.every(t => t.t >= 1) && micro.envWhite >= 1) startPeopleOnTiles();
-  if (micro.envPeople) updatePeopleOnTiles(dt);
+}
+// drawn in layers, inside the card: the screen shader (with the whole arch); whoever is inside the doorway; the arch's
+// frame over them, so whoever is behind a jamb is hidden by it; then the rest of the paper world, without its ground
+const frontScene = new THREE.Scene(), frontCam = new THREE.OrthographicCamera(0, 1, 0, -1, -1, 1);
+// archfront.png is the frame and, left of it, the whole of the arch (its inlaid side panel too), so no part of someone
+// behind it shows through; once it turns white, that side panel's darks go white as in the screen shader
+const ARCH_SIDE = 0.185; // the side panel: this much of the arch's width from its left edge
+const archFront = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+  uniforms: { map: { value: ARCH_FRONT_TEX }, white: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false,
+  vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: `uniform sampler2D map; uniform float white; varying vec2 vUv;
+    void main() {
+      vec4 t = texture2D(map, vUv);
+      if (vUv.x < ${ARCH_SIDE}) t.rgb = mix(t.rgb, mix(vec3(0.985, 0.98, 0.97), t.rgb, smoothstep(0.07, 0.24, dot(t.rgb, vec3(0.3, 0.59, 0.11)))), white);
+      gl_FragColor = t;
+    }` }));
+frontScene.add(archFront);
+const LEVEL_BG = new THREE.Color(0xfbfaf7), PAGE_BG = new THREE.Color(0x8a8a8a), keepClear = new THREE.Color();
+function renderPeopleOnTiles() {
+  renderer.setRenderTarget(null); renderer.autoClear = true;
+  if (micro.envLevel) { // the level: no screen shader at all, only the page round the card and the white inside it
+    renderer.getClearColor(keepClear); renderer.setClearColor(PAGE_BG); renderer.clear();
+    renderer.setScissorTest(true); renderer.setScissor(FR.x, innerHeight - FR.y - FR.h, FR.w, FR.h); renderer.setClearColor(LEVEL_BG); renderer.clear();
+    renderer.setScissorTest(false); renderer.setClearColor(keepClear);
+  } else { renderer.clear(); layerMicro(); }
+  const bg = scene.background; scene.background = null; floor.visible = false; shadowCatcher.visible = true; // creature shadows on the ground
+  renderer.autoClear = false; renderer.clearDepth();
+  renderer.setScissorTest(true); renderer.setScissor(FR.x, innerHeight - FR.y - FR.h, FR.w, FR.h);
+  // the grass is drawn first of all, so no one is ever behind it: then whoever is inside the doorway, then the arch's
+  // frame, then everyone else
+  const inside = cells.filter(o => o.inside).flatMap(o => [...o.figs, ...(o.heads || [])]);
+  (micro.grass || []).forEach(m => m.layers.enable(1));
+  camera.layers.set(1); renderer.render(scene, camera); camera.layers.set(0); renderer.clearDepth();
+  (micro.grass || []).forEach(m => { m.userData.vis = m.visible; m.visible = false; });
+  // the arch's frame, in screen pixels (y down)
+  const a = archRect(), [x0, y0] = tileToScreen(a.x, ARCH_FRONT_TOP), [x1, y1] = tileToScreen(a.x + a.w, 1);
+  Object.assign(frontCam, { left: 0, right: innerWidth, top: 0, bottom: -innerHeight }); frontCam.updateProjectionMatrix();
+  archFront.position.set((x0 + x1) / 2, -(y0 + y1) / 2, 0); archFront.scale.set(x1 - x0, y1 - y0, 1);
+  archFront.material.uniforms.white.value = micro.envWhite || 0;
+  if (!micro.envLevel) renderer.render(frontScene, frontCam); // (in the level the arch is gone)
+  // everything else: the ink and the buildings (without the people), then the people over all of it, those inside the
+  // doorway already drawn
+  const shown = inside.filter(m => m.visible); shown.forEach(m => { m.visible = false; });
+  const ppl = cells.flatMap(o => [...o.figs, ...(o.heads || [])]).filter(m => m.visible); ppl.forEach(m => { m.visible = false; });
+  renderer.render(scene, camera);
+  ppl.forEach(m => { m.visible = true; });
+  renderer.clearDepth(); camera.layers.set(2); renderer.render(scene, camera); camera.layers.set(0);
+  shown.forEach(m => { m.visible = true; });
+  (micro.grass || []).forEach(m => { m.visible = m.userData.vis !== false; });
+  renderer.setScissorTest(false); renderer.autoClear = true; floor.visible = true; shadowCatcher.visible = false; scene.background = bg;
+}
+// every frame while the tissue is up: the arch; the first person stepping out; the pull-back once they stop; the D chime
+// and the white once one is popped
+function updateJaliToEnvironment(dt, u) {
+  const a = archRect(); u.archR.value.set(a.x, a.w);
+  if (micro.envArchT >= 0) micro.envArchT += dt;
+  // the arch is in place and the camera has arrived: a moment on, the first person steps out
+  if (!micro.envPeople && micro.envArchT > 1.4 && Math.abs(panTarget() - (micro.jPan || 0)) < 0.02) startPeopleAtArch();
+  // the first person steps out of the jamb (or is popped first): the D chime and the white
+  const Wk = micro.envWalker; if (micro.envPeople && !micro.envPathDone && Wk && !cells.includes(Wk)) micro.envPathDone = true;
+  if (micro.envPathDone) {
+    if (!micro.envChimed) { micro.envChimed = true; chimeFirst(); }
+    micro.envWhite = Math.min(1, (micro.envWhite || 0) + dt / 1.2);
+  }
+  // once it is white the camera follows the first person out (the arch going out of view), then the people along the line
+  const W = micro.envWalker, xOf = o => screenToTile(...toScreen(new THREE.Vector3(o.x, 0, o.z)))[0];
+  if (!micro.envLevel && micro.envPathDone && W && cells.includes(W) && W.archPath) micro.envFollowX = xOf(W);
+  // the arch out of view: the level starts, the camera locked where it is
+  if (envTappable() && !micro.envLevel) { micro.envLevel = true; micro.envFollowX = (micro.jPan || 0) + 0.55; }
+  if (micro.envLevel && !micro.envTapHint) { micro.envTapHint = true; hint("tap a person to pop them in two"); }
+  rollGrass(dt);
+  micro.envCy = envCyFor(micro.envZ || 1);
+  u.envWhite.value = smooth(micro.envWhite || 0); u.envView.value.set(micro.envZ || 1, micro.envCy);
+  if (micro.envPeople) updatePeopleAtArch(dt);
+  for (const m of micro.grass || []) if (m.userData.t < 1) { m.userData.t = Math.min(1, m.userData.t + dt / 0.3); placeGrass(m, ease(m.userData.t)); } // growing into place
 }
 
 // ---------- their parts of the screen shader (put together in shader.js) ----------
@@ -231,15 +294,11 @@ const TRANSITION_UNIFORMS = {
   gray: { value: 0 },
   rev: { value: new THREE.Vector4() },
   dissolve: { value: -1 },
-  envStrip: { value: ENV_STRIP_TEX },
-  envColumn: { value: ENV_COLUMN_TEX },
-  envOlive: { value: ENV_OLIVE_TEX },
-  jStrip: { value: new THREE.Vector4() },
+  archFull: { value: ARCH_TEX },
+  archFrontT: { value: ARCH_FRONT_TEX },
+  archR: { value: new THREE.Vector2() },
   envWhite: { value: 0 },
   envView: { value: new THREE.Vector2(1, 0.5) },
-  envTileN: { value: 0 },
-  envTiles: { value: Array.from({ length: TILE_MAX }, () => new THREE.Vector4()) },
-  envTileUV: { value: Array.from({ length: TILE_MAX }, () => new THREE.Vector4()) },
 };
 const GLSL_TO_ENV_FRONT = `    // a reaction-diffusion front: from its own starting place it spreads across the screen; just ahead of it the new
     // picture comes through only along the pattern's fingers, and the pattern's contour is inked at the edge
@@ -267,27 +326,28 @@ const GLSL_TO_ENV_REVEAL = `      if (mode == 1 && rev.w > 0.0) {
       }`;
 const GLSL_CELLS_TO_JALI_GREY = `      if (!(jaliT > 0.0 && jStage > 3.5)) c = mix(c, mix(vec3(0.78), vec3(0.075), cellIn), gray); // at the end: the space between the cells fades to the jali's stone, the cells to the dark of its openings`;
 const GLSL_JALI_TO_ENV = `      if (jaliT > 0.0 && jStage > 8.5) {
-        // press 9: the green-washed jali strip and the carved pillar, straight on from the last jali piece; past the pillar
-        // no more cells, only black (white later). Press 10 on: the green tiles, the first flush against the pillar, low
-        // down. Straight edges, as if cut with a blade. envView: how far out the camera has zoomed, and where it looks up
-        // or down
-        float Ac = win.z / win.w, Z = envView.x;
+        // press 9: the arch, straight after the last column of jali, as tall as the card, black beyond it. When the first
+        // person steps out, the black turns white: the jali's holes and the doorway go white, the carving stays
+        float Z = envView.x;
         vec2 q = (sp - win.xy) / win.zw;                                        // 0..1 across the card, y down
         float inCard = step(0.0, q.x) * step(q.x, 1.0) * step(0.0, q.y) * step(q.y, 1.0);
         float wx = jPan + 0.5 + (q.x - 0.5) / Z;                                // in card widths from the jali card's left edge
         float wy = envView.y + (q.y - 0.5) / Z;                                 // in card heights from the card's top
-        float x0 = jStrip.w, gw = jStrip.x, cw = jStrip.y, ow = jStrip.z, xe = x0 + gw + cw;   // xe: the pillar's right edge
-        if (wx >= xe) c = mix(c, mix(vec3(0.02, 0.016, 0.015), vec3(0.985, 0.98, 0.97), envWhite), inCard);
-        float inH = step(0.0, wy) * step(wy, 1.0);
-        if (wx >= x0 && wx < x0 + gw) { vec4 t = texture2D(envStrip, vec2((wx - x0) / gw, 1.0 - wy)); c = mix(c, t.rgb, t.a * inCard * inH); }
-        if (wx >= x0 + gw && wx < xe) { vec4 t = texture2D(envColumn, vec2((wx - x0 - gw) / cw, 1.0 - wy)); c = mix(c, t.rgb, t.a * inCard * inH); }
-        for (int i = 0; i < ${TILE_MAX}; i++) {
-          if (float(i) >= envTileN) break;
-          vec4 r = envTiles[i], tu = envTileUV[i];                              // r: the tile (x, y, w, h); tu: its patch of the paper
-          if (wx >= r.x && wx < r.x + r.z && wy >= r.y && wy < r.y + r.w) {
-            float s = ow * Ac;                                                  // a tile's width, in card heights
-            vec2 ouv = tu.xy + vec2((wx - r.x) * Ac, wy - r.y) / s * vec2(1.0, 1.0 / 1.4) * tu.z;   // the photo is about 1.4 wide to 1 high
-            c = mix(c, texture2D(envOlive, vec2(ouv.x, 1.0 - ouv.y)).rgb, inCard);
-          }
+        float ax = archR.x, aw = archR.y;
+        const vec3 WH = vec3(0.985, 0.98, 0.97);
+        if (wx >= ax) c = mix(c, vec3(0.02, 0.016, 0.015), inCard);
+        vec3 w = WH;                                                            // what it becomes once white
+        if (wx < ax) w = mix(WH, c, smoothstep(0.07, 0.24, dot(c, vec3(0.3, 0.59, 0.11))));   // the jali, its holes gone white
+        if (wx >= ax && wx < ax + aw && wy >= 0.0 && wy <= 1.0) {
+          vec2 au = vec2((wx - ax) / aw, 1.0 - wy);
+          // sampled at a level of detail worked out here (the photo's 1491px over the card's height), not from the pixels
+          // beside it, which outside the arch are something else and drew a thin line down its edge
+          float lodA = log2(max(1e-3, 1491.0 * Z / (win.w * dpr)));
+          vec3 full = texture2DLodEXT(archFull, au, lodA).rgb; c = mix(c, full, inCard);
+          float fy = (wy - ${ARCH_FRONT_TOP.toFixed(4)}) / (1.0 - ${ARCH_FRONT_TOP.toFixed(4)});
+          vec4 fr = fy >= 0.0 ? texture2DLodEXT(archFrontT, vec2(au.x, 1.0 - fy), lodA) : vec4(full, smoothstep(0.07, 0.24, dot(full, vec3(0.3, 0.59, 0.11))));
+          // its frame as it is, and the rest of the photo (the inlaid side panels) with its darks gone white, the doorway too
+          w = mix(mix(WH, full, smoothstep(0.07, 0.24, dot(full, vec3(0.3, 0.59, 0.11)))), fr.rgb, au.x < ${ARCH_SIDE} ? 0.0 : fr.a);
         }
+        c = mix(c, w, envWhite * inCard);
       }`;

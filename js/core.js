@@ -164,11 +164,11 @@ let ENV = null;
 const FR = { x: 0, y: 0, w: 1, h: 1, kind: "cell", grow: 0, land: 0 };
 const LAND_B = [70 / 1552, 60 / 1552, 72 / 1552, 74 / 1552]; // red border widths (top, right, bottom, left) as shares of the inner width
 function frameTarget(kind) {
-  // the card on the site's page: 3:2 on a laptop or desktop, with the Back button in the left margin; 2:3 (tall) on a phone held
-  // upright, with Back above it. As large as fits in what is left of the page, centred there
-  { const W = innerWidth, H = innerHeight, phone = Math.min(W, H) < 600, tall = phone && H >= W, A = tall ? 2 / 3 : 3 / 2;
-    const mx = tall ? 8 : phone ? 120 : Math.max(150, W * 0.113), top = tall ? 76 : phone ? 12 : Math.max(24, H * 0.12), bot = tall ? 20 : phone ? 12 : Math.max(24, H * 0.085);
-    const aw = W - 2 * mx, ah = H - top - bot, w = Math.min(aw, ah * A), h = w / A; return { x: (W - w) / 2, y: top + (ah - h) / 2, w, h }; }
+  // the card on the site's page, sized as the Metamorphosis exploration's: on a wide screen (821px and up, wider than tall)
+  // a 4:3 card as large as fits with 48px all round, centred, with Back in the margin to its left; otherwise the whole screen
+  { const W = innerWidth, H = innerHeight;
+    if (W >= 821 && W >= H) { const w = Math.min(W - 96, (H - 96) * 4 / 3), h = w * 3 / 4; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
+    return { x: 0, y: 0, w: W, h: H }; }
   const W = innerWidth, H = innerHeight, m = 0.045 * Math.min(W, H) + 6;
   const fit = (a, bw = 0, bh = 0) => { let w = Math.min(W - 2 * m, (H - 2 * m) * a); w = Math.min(w, (W - 2 * m) / (1 + bw)); let h = w / a; if (h * (1 + bh) > H - 2 * m) { h = (H - 2 * m) / (1 + bh); w = h * a; } return { x: (W - w) / 2, y: (H - h) / 2, w, h }; };
   if (kind === "land") { const r = fit(1552 / 1242, LAND_B[1] + LAND_B[3], (LAND_B[0] + LAND_B[2]) * 1552 / 1242); return r; }
@@ -186,16 +186,19 @@ function updateFrame(dt, snap) {
   FR.land += ((FR.kind === "land" ? 1 : 0) - FR.land) * (snap ? 1 : 1 - Math.exp(-dt * 2));
   const b = LAND_B.map(v => v * FR.w * FR.land); // the red border grows out round the picture as it turns landscape
   winEl.classList.toggle("land", FR.land > 0.01);
-  { // the Back button and the label: beside the card on a wide screen, above it on a tall one
-    const tall = FR.h > FR.w; siteEl.classList.toggle("side", !tall);
-    if (tall) Object.assign(siteEl.style, { left: FR.x + 6 + "px", top: Math.max(8, FR.y - 56) + "px", right: "", transform: "" });
-    else Object.assign(siteEl.style, { left: Math.max(8, FR.x - 32) + "px", top: FR.y + 2 + "px", transform: "translateX(-100%)" });
+  { // the Back button and the label: to the left of the card, halfway down, on a wide screen; over its top-left corner when
+    // the card is the whole screen (as Metamorphosis does)
+    const full = FR.x < 4; siteEl.classList.toggle("side", !full);
+    if (full) Object.assign(siteEl.style, { left: "max(16px, env(safe-area-inset-left))", top: "max(16px, env(safe-area-inset-top))", right: "", transform: "" });
+    else Object.assign(siteEl.style, { left: Math.max(16, FR.x - 32) + "px", top: FR.y + FR.h / 2 + "px", transform: "translate(-100%, -50%)" });
   }
   Object.assign(fernEl.style, { left: FR.x + "px", top: FR.y + FR.h * 0.78 + "px", width: FR.w + "px", height: FR.h * 0.22 + "px", opacity: FR.land.toFixed(3) });
   Object.assign(winEl.style, { left: FR.x - b[3] + "px", top: FR.y - b[0] + "px", width: FR.w + b[1] + b[3] + "px", height: FR.h + b[0] + b[2] + "px", borderWidth: b.map(v => v.toFixed(1) + "px").join(" ") });
 }
 // ---------- camera fit and the part of the floor on screen ----------
 const BOUNDS = { x0: -6, x1: 6, z0: -8, z1: 8 };
+// where the birds may fly: on the green, the whole card in view (set in framePeopleOnTiles, transitions.js), not just the tiles
+const SKY_BOUNDS = { x0: -6, x1: 6, z0: -8, z1: 8 };
 const camR = new THREE.Vector3(), camU = new THREE.Vector3(), camF = new THREE.Vector3();
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const rayFar = new THREE.Vector3();
@@ -333,8 +336,9 @@ function audio() {
 // six single glass knocks (knock 4 was two knocks, cut apart) and nine strikes cut from a wind-chime recording; and one
 // long chime in D for the first cell
 const KNOCK_FILES = ["knock1.mp3", "knock2.mp3", "knock3.mp3", "knock4a.mp3", "knock4b.mp3", "knock5.mp3",
-  "chime1.mp3", "chime2.mp3", "chime3.mp3", "chime4.mp3", "chime5.mp3", "chime6.mp3", "chime7.mp3", "chime8.mp3", "chime9.mp3", "chime-d3.mp3", "crack.mp3"];
-const N_KNOCK = 6, D3 = KNOCK_FILES.length - 2, CRACK = KNOCK_FILES.length - 1;
+  "chime1.mp3", "chime2.mp3", "chime3.mp3", "chime4.mp3", "chime5.mp3", "chime6.mp3", "chime7.mp3", "chime8.mp3", "chime9.mp3", "chime-d3.mp3", "crack.mp3",
+  "flutter.mp3"]; // flutter: the first 2.3 seconds of your paper-flutter recording, for the creatures
+const N_KNOCK = 6, D3 = KNOCK_FILES.indexOf("chime-d3.mp3"), CRACK = KNOCK_FILES.indexOf("crack.mp3"), FLUTTER = KNOCK_FILES.indexOf("flutter.mp3");
 const KNOCKS = { bufs: KNOCK_FILES.map(() => null), next: 0, loading: false };
 function loadKnocks() {
   KNOCKS.loading = true;
@@ -382,7 +386,8 @@ function pop() {
   g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
   o.connect(g).connect(A.destination); o.start(t); o.stop(t + 0.3);
 }
-function rustle(delay = 0.25) { // paper unfolding
+function rustle(delay = 0.25) { // paper unfolding (the crackle is switched off)
+  return;
   const A = audio(); if (!A) return; const t = A.currentTime + delay;
   const src = A.createBufferSource(); src.buffer = noiseBuf;
   const f = A.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 2500;
@@ -390,12 +395,22 @@ function rustle(delay = 0.25) { // paper unfolding
   for (let i = 0; i < 6; i++) { g.gain.linearRampToValueAtTime(rnd(0.03, 0.09), t + i * 0.06 + 0.01); g.gain.linearRampToValueAtTime(0.005, t + i * 0.06 + 0.05); }
   src.connect(f).connect(g).connect(A.destination); src.start(t); src.stop(t + 0.45);
 }
+// a creature: paper fluttering (each a touch higher or lower), only the first FLUTTER_LEN seconds of it, fading out, at
+// FLUTTER_VOL of its old loudness
+const FLUTTER_LEN = 1.1, FLUTTER_VOL = 0.65;
+function flutter(delay = 0, gain = 0.3) {
+  const A = audio(), b = A && KNOCKS.bufs[FLUTTER]; if (!b) return;
+  const src = A.createBufferSource(), g = A.createGain(), t = A.currentTime + delay, v = gain * FLUTTER_VOL;
+  src.buffer = b; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+  g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + FLUTTER_LEN - 0.3); g.gain.linearRampToValueAtTime(0, t + FLUTTER_LEN);
+  src.connect(g).connect(A.destination); src.start(t); src.stop(t + FLUTTER_LEN + 0.05);
+}
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
 // ---------- the canvas and the buttons ----------
 const cv = renderer.domElement;
 cv.tabIndex = 0; cv.setAttribute("role", "img");
-cv.setAttribute("aria-label", "A glassy cell sits on graph paper. Press and hold it to squeeze it until it divides and a folded paper creature unfolds out of it. Space bar presses the middle cell.");
+cv.setAttribute("aria-label", "A glassy cell sits on graph paper. Press and hold it to squeeze it until it divides. Space bar presses the middle cell.");
 const sndBtn = document.getElementById("snd");
 sndBtn.addEventListener("click", () => {
   soundOn = !soundOn; sndBtn.textContent = soundOn ? "sound on" : "sound off"; sndBtn.setAttribute("aria-pressed", soundOn);

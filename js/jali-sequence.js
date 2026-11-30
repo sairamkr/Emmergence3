@@ -1,8 +1,10 @@
 // ====================================================================================================================
 // JALI SEQUENCE: after the grey, each press lays a big torn piece of carved stone jali. Presses 1-4 build the card
 // up left to right (your panel Layer_1, the old warm jali, Humayun's tomb, your panel Layer_2) until it is all jali.
-// Presses 5-8: the whole camera glides on right, and one more torn piece goes down at the frontier each press; past it
-// is black (the cells are gone once the four pieces cover the card). The knuckle-crack plays on every press.
+// Presses 5-8: the whole camera glides on right, and each press sets down one more column of carved jali panels, cut
+// clean: two panels one above the other, one design to a column (103x, your Layer_1 panel, Humayun's tomb, your Layer_2
+// panel); past them is black (the cells are gone once the four pieces cover the card). The knuckle-crack plays on every
+// press. Then the arch (transitions.js, 4).
 //
 // Comes from: transitions.js, 2 ("cells -> jali": jaliReady() says when the presses belong here).
 // Hands over to: transitions.js, 4 ("jali -> environment": presses 9 and 10, once jaliPress() says the jali is done).
@@ -13,11 +15,17 @@ const JALI1_TEX = new THREE.TextureLoader().load("jali1.jpg"), JALI2_TEX = new T
 const JALI_N = 2, /* more panels: widen the sheet and raise this */ JALI_PANELS = new THREE.TextureLoader().load("jalipanels.jpg"); JALI_PANELS.encoding = THREE.LinearEncoding;
 
 const JALI_PRESSES = 8; // the last press that belongs to the jali; the next ones are the transition's (transitions.js, 4)
+// presses 5-8: the columns of panels, from PANEL_X0 (in card widths, just inside the card's torn right edge), each
+// PANEL_W card heights wide (so they keep their shape on a wide card or a tall phone)
+const PANEL_X0 = 1.0, PANEL_W = 0.45;
+const panelW = () => PANEL_W / (FR.w / FR.h);                      // a column's width, in card widths
+const jaliPanelsEnd = () => PANEL_X0 + 4 * panelW();               // where the last column ends: the arch goes here
+const JALI103_TEX = new THREE.TextureLoader().load("jali103.jpg");
 // the camera: the tissue point at the middle of the card is (cx + pan, cy); pan grows as the camera moves on right
 const panPx = (p = micro.jPan || 0, z = micro.zk || 1) => p * FR.w / z;
 // where the camera should be, in card widths: still for presses 1-4, then on right to keep each new piece's frontier in
 // sight (presses 5-8), then wherever the transition wants it (envPanTarget() in transitions.js)
-const panTarget = () => { const st = micro.jStage || 0; return st <= 4 ? 0 : st <= JALI_PRESSES ? 0.65 + 0.42 * (st - 5) : envPanTarget(st); };
+const panTarget = () => { const st = micro.jStage || 0; return st <= 4 ? 0 : st <= JALI_PRESSES ? PANEL_X0 + (st - 4) * panelW() - 0.95 : envPanTarget(st); };
 // once the four jali pieces cover the card, the cells are gone for good: nothing is worked out for them after that, and
 // wherever the jali (and what follows) does not cover, the background is black
 const cellsGone = () => micro.jaliT >= 0 && (micro.jStage || 0) >= 4;
@@ -72,6 +80,7 @@ const JALI_UNIFORMS = {
   crackP: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
   crackC: { value: Array.from({ length: 5 }, () => new THREE.Vector2(-1e5, -1e5)) },
   jaliPs: { value: new THREE.Vector2() },
+  jali103: { value: JALI103_TEX },
 };
 const GLSL_JALI = `      if (jaliT > 0.0) {
         // after the grey: four presses, four big torn pieces of jali, built up left to right until the card is all jali.
@@ -108,29 +117,26 @@ const GLSL_JALI = `      if (jaliT > 0.0) {
           jc = mix(jc, vec3(0.88), 0.3 * smoothstep(-0.004, -0.001, sd));     // a pale lip where it tore
           c = mix(c, jc, inP);
         }
-        // presses 5-8: the view moves on right and one more torn piece goes down at the frontier, the cells beyond it
+        // presses 5-8: the view moves on right and each press sets down one more column of jali panels, cut clean: two
+        // panels, one above the other, the same design in both, a thin dark seam round each; one design to a column
         for (int m = 0; m < 4; m++) {
-          float n = jN - 4.0 + float(m);
-          if (n < 0.0) continue;
-          float hs = fract(sin(n * 12.9898 + 3.1) * 43758.5), hs2 = fract(sin(n * 78.233 + 1.7) * 43758.5);
-          float L = 0.9 + 0.42 * n + (hs - 0.5) * 0.1 * (q.y - 0.5) * 2.0 + 0.03 * sin(q.y * 3.0 + n);
-          float Rr = 0.9 + 0.42 * n + 0.6 + (hs2 - 0.5) * 0.12 * (q.y - 0.5) * 2.0 + 0.04 * sin(q.y * 2.3 + n * 1.7);
-          float f = max(L - wx, wx - Rr) * Ac;
-          float w = (vnoise(h * 5.0 + n * 13.1 + 40.0) - 0.5) * 0.035 + (vnoise(h * 34.0 + n * 7.3) - 0.5) * 0.008 + (vnoise(h * 150.0 + n * 3.7) - 0.5) * 0.003;
-          float sd = f + w;
-          float inP = (1.0 - smoothstep(-px, px, sd)) * inCard;
-          float src = mod(n + 2.0, 4.0);                                        // the old jali, Humayun's tomb, panel 1, panel 2, ...
-          float srcT = src < 0.5 ? 4.0 : src < 1.5 ? 2.0 : src < 2.5 ? 0.0 : 1.0;
-          float asp = srcT < 1.5 ? 0.625 : srcT < 2.5 ? 830.0 / 1380.0 : 1074.0 / 1500.0;
-          vec2 lp = vec2((wx - (0.9 + 0.42 * n - 0.06)) * Ac, q.y);
-          vec2 uv = vec2(0.04 + 0.05 * hs, 0.04 + 0.1 * hs2) + lp * 0.55 / vec2(asp, 1.0);
-          uv = 1.0 - abs(1.0 - mod(uv, 2.0));
+          float n = float(m);
+          if (n >= jN) break;
+          float cw = ${PANEL_W.toFixed(4)} / Ac, x0 = ${PANEL_X0.toFixed(4)} + n * cw;          // its column, in card widths
+          if (wx < x0 || wx >= x0 + cw) continue;
+          float row = q.y < 0.5 ? 0.0 : 1.0;
+          vec2 lp = vec2((wx - x0) / cw, q.y * 2.0 - row);                      // 0..1 within its panel
+          float src = mod(n, 4.0), asp = src < 0.5 ? 1275.0 / 1332.0 : src < 1.5 ? 0.625 : src < 2.5 ? 830.0 / 1380.0 : 0.625;
+          float pa = ${PANEL_W.toFixed(4)} / 0.5;                              // the panel's width to its height
+          vec2 uv = asp > pa ? vec2(0.5 + (lp.x - 0.5) * pa / asp, lp.y) : vec2(lp.x, 0.5 + (lp.y - 0.5) * asp / pa);   // the photo, cover-fitted
+          uv = clamp(uv, 0.003, 0.997);
           vec3 jc;
-          if (srcT < 0.5) jc = texture2D(jali1, vec2(clamp(uv.x, 0.003, 0.997) / ${JALI_N}.0, 1.0 - uv.y)).rgb;
-          else if (srcT < 1.5) jc = texture2D(jali1, vec2((1.0 + clamp(uv.x, 0.003, 0.997)) / ${JALI_N}.0, 1.0 - uv.y)).rgb;
-          else if (srcT < 2.5) jc = texture2D(jaliFull, vec2(uv.x, 1.0 - uv.y)).rgb;
-          else jc = texture2D(jali2, vec2(uv.x, 1.0 - uv.y)).rgb;
-          jc = mix(jc, vec3(0.88), 0.3 * smoothstep(-0.004, -0.001, sd));
-          c = mix(c, jc, inP);
+          if (src < 0.5) jc = texture2D(jali103, vec2(uv.x, 1.0 - uv.y)).rgb;
+          else if (src < 1.5) jc = texture2D(jali1, vec2(uv.x / ${JALI_N}.0, 1.0 - uv.y)).rgb;
+          else if (src < 2.5) jc = texture2D(jaliFull, vec2(uv.x, 1.0 - uv.y)).rgb;
+          else jc = texture2D(jali1, vec2((1.0 + uv.x) / ${JALI_N}.0, 1.0 - uv.y)).rgb;
+          float e = min(min(lp.x, 1.0 - lp.x) * cw * Ac, min(lp.y, 1.0 - lp.y) * 0.5) * H;   // pixels from the panel's edge
+          jc = mix(vec3(0.03), jc, smoothstep(0.6, 1.8, e));                     // the seam
+          c = mix(c, jc, inCard);
         }
       }`;
