@@ -59,15 +59,15 @@ function loadMaps() {
     img.onload = () => {
       const COLS = 8, ROWS = 5, T = img.width / COLS, tiles = [];
       for (let i = 0; i < COLS * ROWS; i++) {
-        const cv = document.createElement("canvas"); cv.width = cv.height = 512;
-        cv.getContext("2d").drawImage(img, (i % COLS) * T, Math.floor(i / COLS) * T, T, T, 0, 0, 512, 512);
+        const cv = document.createElement("canvas"), S = Math.min(512, Math.round(T)); cv.width = cv.height = S; // (256 on a phone)
+        cv.getContext("2d").drawImage(img, (i % COLS) * T, Math.floor(i / COLS) * T, T, T, 0, 0, S, S);
         const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
         tiles.push(t);
       }
       MAPS = tiles; res();
     };
     img.onerror = () => res();
-    img.src = "maps.jpg";
+    img.src = lite("maps.jpg");
   });
 }
 const mapOf = v => MAPS[Math.min(MAPS.length - 1, Math.floor(v * MAPS.length))];
@@ -516,7 +516,7 @@ function makeCell(x, z, R, tile, sx = 1, sy = 1) {
 // rows), so it never goes soft (walk.png: the old figure). The drawn frames are not evenly spaced through the stride, so
 // each is held for its share of it (WALK_DUR, measured from how much the figure changes to the next frame), and the walk
 // moves at an even pace. The brick disc head is drawn on its own (bdisc.png) and rolls as they walk
-const WALK_TEX = new THREE.TextureLoader().load("walk3.png"); WALK_TEX.encoding = THREE.sRGBEncoding; WALK_TEX.anisotropy = 4;
+const WALK_TEX = new THREE.TextureLoader().load(lite("walk3.png")); WALK_TEX.encoding = THREE.sRGBEncoding; WALK_TEX.anisotropy = 4;
 // people are drawn one after another, each body then its head (renderOrder, set in updateFigure), not by depth: so two heads
 // touching never flicker through each other
 const WALK_MAT = new THREE.MeshBasicMaterial({ map: WALK_TEX, alphaTest: 0.5, side: THREE.DoubleSide, depthTest: false });
@@ -931,6 +931,7 @@ function divide(o) {
 // SWITCHED OFF for now (CREATURES is false): no creature comes out of a split or a crack, and no bird flies off; people
 // only split into people, and buildings only grow. Set it to true to bring the creatures back.
 const CREATURES = false;
+renderer.shadowMap.enabled = CREATURES; // only the creatures cast shadows: none, no shadow pass
 const CAP = 14;
 const SMALL = ["hopper", "crawler"], LARGE = ["walker", "floater", "roller"];
 const formGene = f => (FORMS.indexOf(f) + rnd(0.15, 0.85)) / FORMS.length;
@@ -1642,7 +1643,7 @@ cv.addEventListener("keyup", ev => { if ((ev.key === " " || ev.key === "Enter") 
 // ---------- the map: the tissue has become a map of Delhi. A square is cut from it, folds up into a creature that walks
 // off, and the map slides away, leaving the green painted paper ----------
 const MAP_STAGES = ["map", "cut", "lift", "slide"];
-const DELHI_TEX = new THREE.TextureLoader().load("delhi.jpg"); DELHI_TEX.encoding = THREE.sRGBEncoding; DELHI_TEX.anisotropy = 4;
+const DELHI_TEX = new THREE.TextureLoader().load(lite("delhi.jpg")); DELHI_TEX.encoding = THREE.sRGBEncoding; DELHI_TEX.anisotropy = 4;
 let mapBeast = null;
 function makeMapBeast(sx, sy, sizePx) {
   // a walker folded from the map itself, standing where the square was cut
@@ -1811,7 +1812,13 @@ function updateEnvironment(dt) {
     if (o.fusing) continue;
     // they stroll about, mostly side to side, and stop now and then
     if (o.arriving && o.walking && o.x > -o.R * 0.55) { o.walking = false; o.walkT = 1e9; o.arriving = false; } // the first one stops in the middle and waits
-    if ((o.walkT -= dt) < 0) { o.walking = !o.walking; o.walkT = o.walking ? rnd(2, 6) : rnd(0.8, 3); o.wand = o.giant || envPeopleOn() ? (Math.random() < 0.5 ? 0 : Math.PI) : rnd(0, TAU); } // any direction (on the line after the arch: left or right)
+    if ((o.walkT -= dt) < 0) {
+      o.walking = !o.walking;
+      if (micro.envLevel) { // the level: long walks up and down the whole path, short stops, mostly towards the side with more room
+        o.walkT = o.walking ? rnd(4, 9) : rnd(0.6, 1.8);
+        const k = (o.x - BOUNDS.x0) / Math.max(1e-3, BOUNDS.x1 - BOUNDS.x0); o.wand = Math.random() < k ? Math.PI : 0;
+      } else { o.walkT = o.walking ? rnd(2, 6) : rnd(0.8, 3); o.wand = o.giant || envPeopleOn() ? (Math.random() < 0.5 ? 0 : Math.PI) : rnd(0, TAU); } // any direction (on the line after the arch: left or right)
+    }
     // once there are four of them, each walks toward its three nearest neighbours, and the four gather
     const others = o.orb ? [] : cells.filter(k => k !== o && !k.orb && !k.fusing);
     if (others.length >= Math.max(2, FUSE_N - 1) && !levelFull() && o.held == null && o.p < 0.01) {

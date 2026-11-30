@@ -129,8 +129,13 @@ function smooth(t) { return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t); }
 // ---------- scene ----------
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TAU = Math.PI * 2;
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+// on a phone: fewer pixels drawn, and the biggest pictures at half size (a phone's memory and GPU can't hold them all
+// at full size and keep up), from the -m copies beside them
+const PHONE = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900;
+const LITE = { "walk3.png": "walk3-m.png", "delhi.jpg": "delhi-m.jpg", "mapatlas.jpg": "mapatlas-m.jpg", "maps.jpg": "maps-m.jpg" };
+const lite = f => (PHONE && LITE[f]) || f;
+const renderer = new THREE.WebGLRenderer({ antialias: !PHONE });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, PHONE ? 1.5 : 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
 const SHADOWS = false; // shadows for the people, the circle and the buildings; the creatures always cast one
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -165,10 +170,12 @@ const FR = { x: 0, y: 0, w: 1, h: 1, kind: "cell", grow: 0, land: 0 };
 const LAND_B = [70 / 1552, 60 / 1552, 72 / 1552, 74 / 1552]; // red border widths (top, right, bottom, left) as shares of the inner width
 function frameTarget(kind) {
   // the card on the site's page, sized as the Metamorphosis exploration's: on a wide screen (821px and up, wider than tall)
-  // a 4:3 card as large as fits with 48px all round, centred, with Back in the margin to its left; otherwise the whole screen
+  // a 4:3 card as large as fits with 48px all round, centred, with Back in the margin to its left; on a phone the same
+  // 4:3 postcard, 16px from the sides (below Back when it's upright)
   { const W = innerWidth, H = innerHeight;
     if (W >= 821 && W >= H) { const w = Math.min(W - 96, (H - 96) * 4 / 3), h = w * 3 / 4; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
-    return { x: 0, y: 0, w: W, h: H }; }
+    const top = H > W ? 72 : 16, w = Math.min(W - 32, (H - top - 16) * 4 / 3), h = w * 3 / 4;
+    return { x: (W - w) / 2, y: Math.max(top, (H - h) / 2), w, h }; }
   const W = innerWidth, H = innerHeight, m = 0.045 * Math.min(W, H) + 6;
   const fit = (a, bw = 0, bh = 0) => { let w = Math.min(W - 2 * m, (H - 2 * m) * a); w = Math.min(w, (W - 2 * m) / (1 + bw)); let h = w / a; if (h * (1 + bh) > H - 2 * m) { h = (H - 2 * m) / (1 + bh); w = h * a; } return { x: (W - w) / 2, y: (H - h) / 2, w, h }; };
   if (kind === "land") { const r = fit(1552 / 1242, LAND_B[1] + LAND_B[3], (LAND_B[0] + LAND_B[2]) * 1552 / 1242); return r; }
@@ -188,7 +195,7 @@ function updateFrame(dt, snap) {
   winEl.classList.toggle("land", FR.land > 0.01);
   { // the Back button and the label: to the left of the card, halfway down, on a wide screen; over its top-left corner when
     // the card is the whole screen (as Metamorphosis does)
-    const full = FR.x < 4; siteEl.classList.toggle("side", !full);
+    const full = FR.x < 140; siteEl.classList.toggle("side", !full); // (no room to its left: over the top-left corner)
     if (full) Object.assign(siteEl.style, { left: "max(16px, env(safe-area-inset-left))", top: "max(16px, env(safe-area-inset-top))", right: "", transform: "" });
     else Object.assign(siteEl.style, { left: Math.max(16, FR.x - 32) + "px", top: FR.y + FR.h / 2 + "px", transform: "translate(-100%, -50%)" });
   }

@@ -201,14 +201,15 @@ function updatePeopleAtArch(dt) {
       if (o.grassTo != null && !o.archPath) o.grassFrom = null;
     }
     // (any part of them, the rolling head too, still over the arch: so they are behind it until wholly clear of it)
-    const [fx, fy] = toScreen(new THREE.Vector3(o.x, 0, o.z)), mw = FIG_S * o.R * 0.34;
+    const [fx, fy] = toScreen(new THREE.Vector3(o.x, 0, o.z)), mw = FIG_S * o.R * 0.22;
     const [fl] = toScreen(new THREE.Vector3(o.x - mw, 0, o.z)), [fr] = toScreen(new THREE.Vector3(o.x + mw, 0, o.z));
-    const inside = fy < floorY && Math.max(fl, fr) > ax0 && Math.min(fl, fr) < ax1;
+    const inside = !micro.envLevel && fy < floorY && Math.max(fl, fr) > ax0 && Math.min(fl, fr) < ax1; // (in the level the arch is gone)
     if (inside !== o.inside) { o.inside = inside; for (const m of [...o.figs, ...(o.heads || [])]) { if (inside) m.layers.enable(1); else m.layers.disable(1); } }
     if (o.fusing) continue;
     if (micro.lineZ != null) { o.z = micro.lineZ; o.vz = 0; if (Math.abs(Math.cos(o.wand)) < 0.99) o.wand = Math.cos(o.wand) >= 0 ? 0 : Math.PI; } // only along the line, left or right
     const m = Math.min(o.R * 0.9, (b.x1 - b.x0) * 0.3), mz = Math.min(o.R * 0.9, (b.z1 - b.z0) * 0.3);
     if (!o.onGreen) { if (o.x > b.x0 + m) o.onGreen = true; else continue; }
+    if (micro.envLevel && o.walking && !o.archPath) { const c = Math.cos(o.wand); if ((c > 0 && o.x > b.x1 - m * 1.6) || (c < 0 && o.x < b.x0 + m * 1.6)) o.wand = c > 0 ? Math.PI : 0; } // at the edge of the view: turn round
     if (o.x < b.x0 + m) o.vx += (b.x0 + m - o.x) * 14 * dt; if (o.x > b.x1 - m) o.vx -= (o.x - b.x1 + m) * 14 * dt;
     if (o.z < b.z0 + mz) o.vz += (b.z0 + mz - o.z) * 14 * dt; if (o.z > b.z1 - mz) o.vz -= (o.z - b.z1 + mz) * 14 * dt;
   }

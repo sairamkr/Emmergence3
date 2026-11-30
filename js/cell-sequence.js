@@ -16,8 +16,8 @@ const microCellsA = Array.from({ length: MICRO_MAX }, () => new THREE.Vector4())
 const HEAD_TEX = new THREE.TextureLoader().load("head.png");
 // the map of Delhi the cells are cut from: upscaled to an exact 2048 square (the shader keeps its real proportions), so no
 // phone has to shrink it to a power of two, and sampled with mipmaps and anisotropy so it stays crisp at every size
-const DELHI_PLAIN = new THREE.TextureLoader().load("delhi.jpg"); DELHI_PLAIN.anisotropy = 8;
-const DELHI1950 = new THREE.TextureLoader().load("mapatlas.jpg"); DELHI1950.anisotropy = 8; // eleven more maps of Delhi, one sheet
+const DELHI_PLAIN = new THREE.TextureLoader().load(lite("delhi.jpg")); DELHI_PLAIN.anisotropy = 8;
+const DELHI1950 = new THREE.TextureLoader().load(lite("mapatlas.jpg")); DELHI1950.anisotropy = 8; // eleven more maps of Delhi, one sheet
 const N_MAPS = 12;
 // the maps in a colour chain: from the 1893 plate, each next one is the remaining map nearest it in colour (worked out once
 // from the images, in Lab, by mean and spread): 1893, 1911 Durbar, Oliver sheets, the 1848 district maps, … 1950, 1933
