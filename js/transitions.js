@@ -15,10 +15,12 @@
 // ---------- 1. start -> cells ----------
 // after the first split: the view pulls back, the ground turns white, and the torn edge gives way to plain cells
 // (the pull-back itself is micro.zk easing to zoomTarget(), in updateMicro())
+// the ground the first cell lies on
+const START_BG = new THREE.Color(0.02, 0.016, 0.015);
 function updateStartToCells(dt, u, cs) {
     const split = cs.length > 1, e = 1 - Math.exp(-dt * 2.4);
     micro.white += ((split ? 1 : 0) - micro.white) * e; micro.torn += ((split ? 0 : 1) - micro.torn) * (1 - Math.exp(-dt * 3));
-    u.torn.value = micro.torn; u.bgCol.value.setRGB(lerp(0.02, 0.985, micro.white), lerp(0.016, 0.98, micro.white), lerp(0.015, 0.97, micro.white));
+    u.torn.value = micro.torn; u.bgCol.value.setRGB(lerp(START_BG.r, 0.985, micro.white), lerp(START_BG.g, 0.98, micro.white), lerp(START_BG.b, 0.97, micro.white));
     document.body.classList.toggle("dark", micro.white < 0.5 || u.gray.value > 0.5);
 }
 
@@ -26,7 +28,7 @@ function updateStartToCells(dt, u, cs) {
 function resetCellsToJali() { micro.grayT = 0; }
 function updateCellsToJali(dt, u, cs) {
     // the end: once the page is full and the last chain has settled, everything fades to grey over a few seconds
-    const full = cs.length >= MICRO_MAX - 2 && !(micro.pending && micro.pending.length);
+    const full = micro.envLevel || (cs.length >= MICRO_MAX - 2 && !(micro.pending && micro.pending.length)); // (straight into level 2: as if it were full)
     if (full) { const was = micro.grayT || 0; micro.grayT = was + dt; if (was < 0.25 && micro.grayT >= 0.25) chimeFirst(); } // the D chime again as the fade begins
     u.gray.value = full ? smooth(Math.min(1, Math.max(0, (micro.grayT - 0.25) / 1.1))) : 0;
 }
@@ -70,7 +72,7 @@ function updatePullBack(dt, u, cs, cx, cy) {
 const ARCH_TEX = new THREE.TextureLoader().load("arch.jpg");
 const ARCH_FRONT_TEX = new THREE.TextureLoader().load("archfront.png"); ARCH_FRONT_TEX.encoding = THREE.sRGBEncoding;
 const ARCH_ASP = 636 / 1491, ARCH_FRONT_TOP = 116 / 1491; // the arch's width to its height; where the front picture starts down it
-const ENV_PRESSES = 9;     // the arch's press; after it, presses go to the people
+const ENV_PRESSES = 8;     // the arch's press; after it, presses go to the people
 const GROUND_Y = 0.985;    // the arch's floor, in card heights down it: where people stand
 const PERSON_H = 0.5;      // how tall a person stands, in card heights (the arch is 1)
 const ARCH_AT = 0.71;      // where the arch's right edge stands across the view (the jali to its left)
@@ -104,11 +106,26 @@ function rollGrass(dt) {
   const G = micro.grassRoll; if (!G) return;
   const want = screenToTile(FR.x + FR.w * 1.02, 0)[0], g = groundOf(want, GROUND_Y - 0.02); if (!g) return;
   G.t -= dt; while (G.t <= 0 && G.end < g.x) { layGrass(G.end, G.z, G.w, G.h); G.end += G.w; G.t += 0.05; }
+  if (G.start == null) G.start = G.end - G.w * Math.max(1, micro.grass.length);
+  if (micro.envLevel) { const l = groundOf(screenToTile(FR.x - FR.w * 0.02, 0)[0], GROUND_Y - 0.02); while (l && G.start > l.x) { G.start -= G.w; layGrass(G.start, G.z, G.w, G.h); } } // (the view pulled back: on to the left too)
   if (G.t < 0) G.t = 0;
+}
+// the words in the card's white space as the first person walks out of the arch: [when, what] (an empty one clears)
+const CARD_HINTS = [[0, "tap a person to split them"], [3.4, "four of them merge"], [7, ""]];
+let cardHintEl = null;
+function cardHint(text) {
+  if (!cardHintEl) {
+    cardHintEl = document.createElement("div"); cardHintEl.id = "cardHint"; cardHintEl.setAttribute("aria-live", "polite");
+    cardHintEl.style.cssText = "position:fixed;z-index:2;pointer-events:none;text-align:center;font:italic 500 26px/1.15 var(--hand);color:#4a3a28;transition:opacity .6s;opacity:0;text-wrap:balance";
+    document.body.appendChild(cardHintEl);
+  }
+  Object.assign(cardHintEl.style, { left: FR.x + "px", width: FR.w + "px", top: FR.y + FR.h * 0.2 + "px" }); // (upper middle of the card: the white above them)
+  if (text) dissolveIn(cardHintEl, text);
+  cardHintEl.style.opacity = text ? 1 : 0;
 }
 // the view's height (no pulling back now: the view stays as it is)
 const envCyFor = Z => GROUND_Y - (GROUND_Y - 0.5) / Z;
-function resetJaliToEnvironment() { (micro.grass || []).forEach(m => scene.remove(m)); micro.grass = []; micro.grassRoll = null; micro.envTapHint = false; micro.envLevel = false; micro.lineZ = null; micro.envFollowX = null; micro.envPathDone = false; micro.envWhite = 0; micro.envChimed = false; micro.envArchT = -1; micro.envWalker = null; micro.envSplitSeen = false; micro.envZoomGo = false; micro.envZ = 1; micro.envCy = 0.5; micro.envPeople = false; }
+function resetJaliToEnvironment() { (micro.grass || []).forEach(m => scene.remove(m)); micro.grass = []; micro.grassRoll = null; micro.envTapHint = false; micro.cardHintT = null; cardHint(""); micro.envLevel = false; micro.lineZ = null; micro.envFollowX = null; micro.envPathDone = false; micro.envWhite = 0; micro.envChimed = false; micro.envArchT = -1; micro.envWalker = null; micro.envSplitSeen = false; micro.envZoomGo = false; micro.envZ = 1; micro.envCy = 0.5; micro.envPeople = false; micro.levelN = 0; micro.flood = null; micro.levelWait = 0; micro.ledgeW = null; micro.l2 = { bld: -1, sit: -1, domes: -1, rose: -1 }; micro.lvZ = micro.lvZt = 1; }
 function jaliToEnvironmentPress(ev) {
   if ((micro.jStage || 0) >= ENV_PRESSES) return;   // after the arch: taps go to the people (environment-sequence.js)
   micro.jStage = (micro.jStage || 0) + 1; micro.envArchT = 0;
@@ -121,7 +138,7 @@ function jaliToEnvironmentPress(ev) {
 const envPeopleOn = () => !!micro.envPeople;
 // people can be tapped only once the arch has gone out of view; from then on it is a level: the camera stays put on the
 // grass path, people keep to it within the view, and nothing is drawn behind it but the white (micro.envLevel)
-const envTappable = () => envPeopleOn() && (micro.envLevel || ((micro.envWhite || 0) >= 1 && (micro.jPan || 0) >= archRect().x + archRect().w + 0.003));
+const envTappable = () => envPeopleOn() && !micro.flood && (micro.envLevel || ((micro.envWhite || 0) >= 1 && (micro.jPan || 0) >= archRect().x + archRect().w + 0.003));
 const tileToScreen = (wx, wy) => { const Z = micro.envZ || 1; return [FR.x + ((wx - (micro.jPan || 0) - 0.5) * Z + 0.5) * FR.w, FR.y + ((wy - (micro.envCy || 0.5)) * Z + 0.5) * FR.h]; };
 const screenToTile = (sx, sy) => { const Z = micro.envZ || 1; return [(micro.jPan || 0) + 0.5 + ((sx - FR.x) / FR.w - 0.5) / Z, (micro.envCy || 0.5) + ((sy - FR.y) / FR.h - 0.5) / Z]; };
 const groundAt = (sx, sy) => floorAt(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1);
@@ -143,6 +160,16 @@ function framePeopleAtArch() {
   const xr = screenToTile(FR.x + FR.w * 0.97, 0)[0] + (micro.envPathDone && !lv ? 0.5 : 0); // (out of the doorway: room past the view, the camera following; in the level: the view)
   const p0 = groundOf(xl, GROUND_Y - 0.08), p1 = groundOf(xr, GROUND_Y + 0.02);
   if (p0 && p1) Object.assign(BOUNDS, { x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z) });
+  // a level with ledges (the tops of the green blocks): each one's stretch of ground, and the people kept to them
+  const L = lv && levelNow();
+  micro.ledgeW = L && L.ledges ? L.ledges.map(l => {
+    const a = groundAt(...cardXY(l.u0, l.v)), b = groundAt(...cardXY(l.u1, l.v));
+    return a && b ? { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z: (a.z + b.z) / 2 } : null;
+  }).filter(Boolean) : null;
+  if (micro.ledgeW && micro.ledgeW.length) {
+    const W = micro.ledgeW, zs = W.map(l => l.z);
+    Object.assign(BOUNDS, { x0: Math.min(...W.map(l => l.x0)), x1: Math.max(...W.map(l => l.x1)), z0: Math.min(...zs) - 0.5, z1: Math.max(...zs) + 0.5 });
+  }
   // the birds' sky: the ground under the whole card (in from its sides a little, and well down from its top, as they fly
   // up above the ground they are over)
   const cs = [[0.08, 0.3], [0.92, 0.3], [0.08, 0.95], [0.92, 0.95]].map(([u, v]) => groundAt(FR.x + u * FR.w, FR.y + v * FR.h)).filter(Boolean);
@@ -206,13 +233,29 @@ function updatePeopleAtArch(dt) {
     const inside = !micro.envLevel && fy < floorY && Math.max(fl, fr) > ax0 && Math.min(fl, fr) < ax1; // (in the level the arch is gone)
     if (inside !== o.inside) { o.inside = inside; for (const m of [...o.figs, ...(o.heads || [])]) { if (inside) m.layers.enable(1); else m.layers.disable(1); } }
     if (o.fusing) continue;
-    if (micro.lineZ != null) { o.z = micro.lineZ; o.vz = 0; if (Math.abs(Math.cos(o.wand)) < 0.99) o.wand = Math.cos(o.wand) >= 0 ? 0 : Math.PI; } // only along the line, left or right
-    const m = Math.min(o.R * 0.9, (b.x1 - b.x0) * 0.3), mz = Math.min(o.R * 0.9, (b.z1 - b.z0) * 0.3);
-    if (!o.onGreen) { if (o.x > b.x0 + m) o.onGreen = true; else continue; }
-    if (micro.envLevel && o.walking && !o.archPath) { const c = Math.cos(o.wand); if ((c > 0 && o.x > b.x1 - m * 1.6) || (c < 0 && o.x < b.x0 + m * 1.6)) o.wand = c > 0 ? Math.PI : 0; } // at the edge of the view: turn round
-    if (o.x < b.x0 + m) o.vx += (b.x0 + m - o.x) * 14 * dt; if (o.x > b.x1 - m) o.vx -= (o.x - b.x1 + m) * 14 * dt;
+    const pz = pathZ(o.x, o);
+    if (pz != null) { // only along the line (or the ledge they are over: stepping down or up to the next), left or right
+      o.z = micro.ledgeW ? o.z + (pz - o.z) * Math.min(1, dt * 12) : pz; o.vz = 0;
+      if (Math.abs(Math.cos(o.wand)) < 0.99) o.wand = Math.cos(o.wand) >= 0 ? 0 : Math.PI;
+    }
+    const [bx0, bx1] = xRange(o); // (the view, or their own ledge)
+    const m = Math.min(o.R * 0.9, (bx1 - bx0) * 0.3), mz = Math.min(o.R * 0.9, (b.z1 - b.z0) * 0.3);
+    if (!o.onGreen) { if (o.x > bx0 + m) o.onGreen = true; else continue; }
+    if (micro.envLevel && o.walking && !o.archPath) { const c = Math.cos(o.wand); if ((c > 0 && o.x > bx1 - m * 1.6) || (c < 0 && o.x < bx0 + m * 1.6)) o.wand = c > 0 ? Math.PI : 0; } // at the edge: turn round
+    if (o.x < bx0 + m) o.vx += (bx0 + m - o.x) * 14 * dt; if (o.x > bx1 - m) o.vx -= (o.x - bx1 + m) * 14 * dt;
     if (o.z < b.z0 + mz) o.vz += (b.z0 + mz - o.z) * 14 * dt; if (o.z > b.z1 - mz) o.vz -= (o.z - b.z1 + mz) * 14 * dt;
   }
+}
+// the stretch a person may walk: their own ledge in a level with ledges, otherwise the view
+function xRange(o) { const l = micro.ledgeW && o.ledge != null && micro.ledgeW[o.ledge]; return l ? [l.x0, l.x1] : [BOUNDS.x0, BOUNDS.x1]; }
+// where along the ground the people keep to: the line past the arch, or in a level with ledges, their own ledge (or,
+// if they have none yet, the one under them)
+function pathZ(x, o) {
+  const W = micro.ledgeW; if (!W || !W.length) return micro.lineZ;
+  if (o && o.ledge != null && W[o.ledge]) return W[o.ledge].z;
+  let best = W[0], bd = 1e9;
+  for (const l of W) { const d = x < l.x0 ? l.x0 - x : x > l.x1 ? x - l.x1 : 0; if (d < bd) { bd = d; best = l; } }
+  return best.z;
 }
 // drawn in layers, inside the card: the screen shader (with the whole arch); whoever is inside the doorway; the arch's
 // frame over them, so whoever is behind a jamb is hidden by it; then the rest of the paper world, without its ground
@@ -243,6 +286,8 @@ function renderPeopleOnTiles() {
   renderer.setScissorTest(true); renderer.setScissor(FR.x, innerHeight - FR.y - FR.h, FR.w, FR.h);
   // the grass is drawn first of all, so no one is ever behind it: then whoever is inside the doorway, then the arch's
   // frame, then everyone else
+  Object.assign(frontCam, { left: 0, right: innerWidth, top: 0, bottom: -innerHeight }); frontCam.updateProjectionMatrix();
+  if (micro.envLevel) drawLevelBackdrop(); // the level's own scenery (level 2's green blocks and jali), behind everything
   const inside = cells.filter(o => o.inside).flatMap(o => [...o.figs, ...(o.heads || [])]);
   (micro.grass || []).forEach(m => m.layers.enable(1));
   camera.layers.set(1); renderer.render(scene, camera); camera.layers.set(0); renderer.clearDepth();
@@ -258,11 +303,152 @@ function renderPeopleOnTiles() {
   const shown = inside.filter(m => m.visible); shown.forEach(m => { m.visible = false; });
   const ppl = cells.flatMap(o => [...o.figs, ...(o.heads || [])]).filter(m => m.visible); ppl.forEach(m => { m.visible = false; });
   renderer.render(scene, camera);
+  if (micro.envLevel && levelNow().script === "l2") drawLevel2(); // level 2's ruins, domes and sitting person: over the ink, under the people
   ppl.forEach(m => { m.visible = true; });
   renderer.clearDepth(); camera.layers.set(2); renderer.render(scene, camera); camera.layers.set(0);
   shown.forEach(m => { m.visible = true; });
   (micro.grass || []).forEach(m => { m.visible = m.userData.vis !== false; });
+  if (micro.flood) drawFlood(); // between levels: the ink over all of it
   renderer.setScissorTest(false); renderer.autoClear = true; floor.visible = true; shadowCatcher.visible = false; scene.background = bg;
+}
+
+// ---------- 4c. Level → level ----------
+// Once a level's buildings are all up and whole (and the last person has walked out), a moment on green tiles stack up
+// over the card from the grass band until it is all tiled. Under them the level is cleared and the next one set up
+// (LEVELS, environment-sequence.js); then the tiled card shrinks into the next level's first green block, becoming that
+// one block, and one person walks in along the first ledge
+const FLOOD_WAIT = 3.5, FLOOD_IN = 2.2, FLOOD_HOLD = 0.3, FLOOD_OUT = 1.6;
+function levelDone() {
+  return levelFull() && !fusions.length && levelBuilt().every(r => !r.arrive && !(r.queue && r.queue.length));
+}
+// the view pulling back (a building's zoom, in the editor): each a step further, eased; the level's ground line stays put
+// and everything shrinks towards the middle of it (the world with the camera; the level's own pieces with cardXY)
+const ZOOM_STEP = 0.72;
+function zoomOut() { micro.lvZt = (micro.lvZt || 1) * ZOOM_STEP; }
+// a place in the level's first view (u across, v down, as the editor gives it) to where it is on the screen now
+function cardXY(u, v) { const k = micro.envLevel ? (micro.lvZ || 1) : 1; return [FR.x + (0.5 + (u - 0.5) * k) * FR.w, FR.y + (GROUND_Y + (v - GROUND_Y) * k) * FR.h]; }
+function updateLevels(dt) {
+  if (!micro.envLevel) return;
+  micro.lvZ = (micro.lvZ || 1) + ((micro.lvZt || 1) - (micro.lvZ || 1)) * (1 - Math.exp(-dt * 1.2));
+  micro.envZ = (levelNow().zoom || 1) * micro.lvZ;
+  const f = micro.flood;
+  if (levelNow().script === "l2") updateLevel2(dt);
+  if (!f) {
+    if ((micro.levelN || 0) + 1 < LEVELS.length && levelDone()) { if ((micro.levelWait = (micro.levelWait || 0) + dt) > FLOOD_WAIT) startFlood(); }
+    else micro.levelWait = 0;
+    return;
+  }
+  f.t += dt;
+  if (f.phase === "in" && f.t >= FLOOD_IN + FLOOD_HOLD) { nextLevel(); f.phase = "out"; f.t = 0; }
+  else if (f.phase === "out" && f.t >= FLOOD_OUT) micro.flood = null;
+}
+function startFlood() {
+  const last = levelBuilt().slice(-1)[0], [ox, oy] = last ? toScreen(new THREE.Vector3(last.x, 0, last.z)) : [FR.x + FR.w / 2, FR.y + FR.h / 2];
+  const far = Math.max(...[[FR.x, FR.y], [FR.x + FR.w, FR.y], [FR.x, FR.y + FR.h], [FR.x + FR.w, FR.y + FR.h]].map(([x, y]) => Math.hypot(x - ox, y - oy)));
+  micro.flood = { phase: "in", t: 0, ox: (ox - FR.x) / FR.w, oy: (oy - FR.y) / FR.h, far: far / FR.h };
+  chimeFirst(); clearTalk();
+}
+function nextLevel() {
+  for (const o of [...cells]) disposeCell(o);
+  fusions.length = 0; clearStains(); clearInk(); clearTalk();
+  (micro.grass || []).forEach(m => scene.remove(m)); micro.grass = []; micro.grassRoll = null;
+  micro.levelN = (micro.levelN || 0) + 1; micro.levelWait = 0; micro.envWalker = null; micro.lineZ = null;
+  micro.lvZ = micro.lvZt = 1; const L = levelNow(); micro.envZ = L.zoom || 1; micro.envCy = envCyFor(micro.envZ);
+  for (let k = 0; k < 3; k++) framePeopleAtArch(); // (the new zoom, and the ledges)
+  micro.l2 = { bld: -1, sit: -1, domes: -1, rose: -1 }; micro.lvZ = micro.lvZt = 1;
+  // one person on each ledge (level 2: one on the upper green block, one on the lower), or one at the left
+  const ls = micro.ledgeW && micro.ledgeW.length ? micro.ledgeW : [null];
+  ls.forEach((l, i) => personOn(i, l ? 0.55 - 0.15 * i : 0.15, i ? Math.PI : 0));
+}
+// START_LEVEL: 2 to play only level 2 (every start, start over and the end go straight there); 1 for the whole piece.
+// index.html#level2 (the editor's "play level 2 only") does the same without changing it here
+const START_LEVEL = 1;
+const level2Only = () => START_LEVEL === 2 || location.hash === "#level2";
+function restart() { if (level2Only()) startLevel2(); else reset(); }
+// straight into level 2: as if the piece had come all the way there
+function startLevel2() {
+  reset(); hint("");
+  Object.assign(micro, { jaliT: 30, jStage: ENV_PRESSES, grayT: 5, envArchT: 30, envPeople: true, envWhite: 1, envPathDone: true, envChimed: true, envLevel: true, cardHintT: 99 });
+  const a = archRect(); micro.jPan = a.x + a.w + 0.2; micro.envFollowX = micro.jPan + 0.55;
+  nextLevel();
+}
+function personOn(i, along, wand = 0) {
+  const l = micro.ledgeW && micro.ledgeW[i], g = l ? { x: l.x0 + (l.x1 - l.x0) * along, z: l.z } : groundOf(screenToTile(FR.x + FR.w * along, 0)[0], GROUND_Y - 0.02);
+  if (!g) return null;
+  const L = levelNow().ledges, size = (L && L[i] && L[i].size) || 1; // (nearer lines: bigger people)
+  const o = makeCell(g.x, g.z, CFG.people.firstSize * size, Math.floor(rnd(0, MAPS.length)));
+  Object.assign(o, { onGreen: true, walking: true, wand, dir: wand ? -1 : 1, walkT: rnd(3, 5), ledge: l ? i : undefined });
+  return o;
+}
+// the level's scenery, in the card's own pixels: each block from its top (v) down to the card's foot, its picture
+// cropped to fill it (never stretched)
+const backScene = new THREE.Scene(), backTex = {};
+const BACK_VS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+const BACK_FS = "uniform sampler2D map; uniform vec2 sc, off; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(map, off + (vUv - 0.5) * sc + 0.5).rgb, 1.0); }";
+function drawLevelBackdrop() {
+  const L = levelNow(); if (!L.blocks) return;
+  if (backScene.userData.level !== L) {
+    backScene.clear(); backScene.userData.level = L;
+    for (const b of L.blocks) {
+      const tex = backTex[b.map] || (backTex[b.map] = new THREE.TextureLoader().load(b.map));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, sc: { value: new THREE.Vector2(1, 1) }, off: { value: new THREE.Vector2() } }, vertexShader: BACK_VS, fragmentShader: BACK_FS, depthTest: false, depthWrite: false }));
+      m.userData.b = b; backScene.add(m);
+    }
+  }
+  for (const m of backScene.children) {
+    const b = m.userData.b, [x0, y0] = cardXY(b.u0, b.v), [x1, y1] = cardXY(b.u1, 1);
+    m.position.set((x0 + x1) / 2, -(y0 + y1) / 2, 0); m.scale.set(x1 - x0, y1 - y0, 1);
+    const im = m.material.uniforms.map.value.image, ta = im && im.width ? im.width / im.height : 1, ba = (x1 - x0) / (y1 - y0), u = m.material.uniforms;
+    if (ba > ta) u.sc.value.set(1, ta / ba); else u.sc.value.set(ba / ta, 1);
+    u.off.value.set(ba > ta ? 0 : (b.off - 0.5) * (1 - ba / ta), ba > ta ? (b.off - 0.5) * (1 - ta / ba) : 0);
+  }
+  renderer.render(backScene, frontCam);
+}
+// the change: green tiles, like the grass band's, stack up from the band until they fill the card; then the whole tiled
+// card shrinks into the next level's first green block, its tiles merging into the one block's picture as it goes
+const FLOOD_TW = 1.9 / 4.2 * PERSON_H, FLOOD_TH = 0.36 * 0.88 * PERSON_H + 0.035; // a tile, in card heights (a grass panel)
+const floodScene = new THREE.Scene();
+const floodMat = new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false,
+  uniforms: { map: { value: null }, grid: { value: new THREE.Vector2(6, 6) }, tsc: { value: new THREE.Vector2(1, 1) }, prog: { value: 0 }, one: { value: 0 }, n: { value: 36 }, sc: { value: new THREE.Vector2(1, 1) }, off: { value: new THREE.Vector2() } },
+  vertexShader: BACK_VS,
+  fragmentShader: `uniform sampler2D map; uniform vec2 grid, tsc, sc, off; uniform float prog, one, n; varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      vec2 g = vec2(vUv.x * grid.x, vUv.y * grid.y), id = floor(g), l = fract(g);  // (rows counted up from the foot)
+      float order = id.y * ceil(grid.x) + id.x + hash(id) * 1.5;
+      float a = clamp(prog * (n + 2.5) - order, 0.0, 1.0); a = a * a * (3.0 - 2.0 * a);   // each tile grows from its middle
+      vec2 q = (l - 0.5) / max(a, 1e-3) + 0.5;
+      float inTile = a > 0.0 && q.x >= 0.0 && q.x <= 1.0 && q.y >= 0.0 && q.y <= 1.0 ? 1.0 : 0.0;
+      vec2 h = vec2(hash(id + 3.1), hash(id + 7.7));
+      vec3 tile = texture2D(map, h * (1.0 - tsc) + q * tsc).rgb * (1.0 - 0.05 * step(0.5, hash(id + 1.3)));
+      vec3 whole = texture2D(map, off + (vUv - 0.5) * sc + 0.5).rgb;              // the block's own picture
+      float alpha = max(inTile, one);
+      gl_FragColor = vec4(mix(tile, whole, one), alpha);
+    }` });
+const floodQuad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floodMat); floodScene.add(floodQuad);
+function drawFlood() {
+  const f = micro.flood, u = floodMat.uniforms;
+  const tex = backTex["green.jpg"] || (backTex["green.jpg"] = new THREE.TextureLoader().load("green.jpg")); u.map.value = tex;
+  const im = tex.image, ta = im && im.width ? im.width / im.height : 1.4;
+  // where it is: the card, then shrinking into the first block of the level now showing
+  let x0 = FR.x, y0 = FR.y, x1 = FR.x + FR.w, y1 = FR.y + FR.h, z = 0;
+  const B = f.phase === "out" && levelNow().blocks && levelNow().blocks[0];
+  if (B) {
+    z = ease(Math.min(1, f.t / FLOOD_OUT));
+    x0 += (FR.x + B.u0 * FR.w - x0) * z; x1 += (FR.x + B.u1 * FR.w - x1) * z; y0 += (FR.y + B.v * FR.h - y0) * z;
+  }
+  floodQuad.position.set((x0 + x1) / 2, -(y0 + y1) / 2, 0); floodQuad.scale.set(x1 - x0, y1 - y0, 1);
+  // the tiles: the card's height in rows of them, its width in columns, all shrinking with it
+  u.grid.value.set(FR.w / FR.h / FLOOD_TW, 1 / FLOOD_TH); u.n.value = Math.ceil(u.grid.value.x) * Math.ceil(u.grid.value.y);
+  const tw = FLOOD_TW / FLOOD_TH; if (tw > ta) u.tsc.value.set(1, ta / tw); else u.tsc.value.set(tw / ta, 1);
+  u.prog.value = f.phase === "in" ? Math.min(1, f.t / FLOOD_IN) : 1;
+  u.one.value = B ? smooth((z - 0.35) / 0.55) : 0;
+  const ba = (x1 - x0) / Math.max(1, y1 - y0), off = B ? B.off : 0.5; // (cropped as drawLevelBackdrop crops the block)
+  if (ba > ta) u.sc.value.set(1, ta / ba); else u.sc.value.set(ba / ta, 1);
+  u.off.value.set(ba > ta ? 0 : (off - 0.5) * (1 - ba / ta), ba > ta ? (off - 0.5) * (1 - ta / ba) : 0);
+  if (!B && f.phase === "out") return; // (no block to go into: the tiles just go)
+  renderer.render(floodScene, frontCam);
 }
 // every frame while the tissue is up: the arch; the first person stepping out; the pull-back once they stop; the D chime
 // and the white once one is popped
@@ -282,8 +468,10 @@ function updateJaliToEnvironment(dt, u) {
   if (!micro.envLevel && micro.envPathDone && W && cells.includes(W) && W.archPath) micro.envFollowX = xOf(W);
   // the arch out of view: the level starts, the camera locked where it is
   if (envTappable() && !micro.envLevel) { micro.envLevel = true; micro.envFollowX = (micro.jPan || 0) + 0.55; }
-  if (micro.envLevel && !micro.envTapHint) { micro.envTapHint = true; hint("tap a person to pop them in two"); }
-  rollGrass(dt);
+  // as the first person walks out of the arch into the white: what to do, written in the white space of the card
+  if (micro.envPathDone && (micro.envWhite || 0) > 0.8 && micro.cardHintT == null) micro.cardHintT = 0;
+  if (micro.cardHintT != null) { const t0 = micro.cardHintT, t1 = (micro.cardHintT += dt); CARD_HINTS.forEach(([at, text]) => { if (t0 < at && t1 >= at) cardHint(text); }); }
+  rollGrass(dt); updateLevels(dt);
   micro.envCy = envCyFor(micro.envZ || 1);
   u.envWhite.value = smooth(micro.envWhite || 0); u.envView.value.set(micro.envZ || 1, micro.envCy);
   if (micro.envPeople) updatePeopleAtArch(dt);
@@ -326,7 +514,7 @@ const GLSL_TO_ENV_REVEAL = `      if (mode == 1 && rev.w > 0.0) {
         c = mix(mapAt(sp) * (0.96 + 0.08 * n2), c, b);
       }`;
 const GLSL_CELLS_TO_JALI_GREY = `      if (!(jaliT > 0.0 && jStage > 3.5)) c = mix(c, mix(vec3(0.78), vec3(0.075), cellIn), gray); // at the end: the space between the cells fades to the jali's stone, the cells to the dark of its openings`;
-const GLSL_JALI_TO_ENV = `      if (jaliT > 0.0 && jStage > 8.5) {
+const GLSL_JALI_TO_ENV = `      if (jaliT > 0.0 && jStage > ${(ENV_PRESSES - 0.5).toFixed(1)}) {
         // press 9: the arch, straight after the last column of jali, as tall as the card, black beyond it. When the first
         // person steps out, the black turns white: the jali's holes and the doorway go white, the carving stays
         float Z = envView.x;
@@ -338,7 +526,7 @@ const GLSL_JALI_TO_ENV = `      if (jaliT > 0.0 && jStage > 8.5) {
         const vec3 WH = vec3(0.985, 0.98, 0.97);
         if (wx >= ax) c = mix(c, vec3(0.02, 0.016, 0.015), inCard);
         vec3 w = WH;                                                            // what it becomes once white
-        if (wx < ax) w = mix(WH, c, smoothstep(0.07, 0.24, dot(c, vec3(0.3, 0.59, 0.11))));   // the jali, its holes gone white
+        if (wx < ax) w = mix(mix(WH, c, smoothstep(0.07, 0.24, dot(c, vec3(0.3, 0.59, 0.11)))), c, jSeam);   // the jali, its holes gone white (its seams kept)
         if (wx >= ax && wx < ax + aw && wy >= 0.0 && wy <= 1.0) {
           vec2 au = vec2((wx - ax) / aw, 1.0 - wy);
           // sampled at a level of detail worked out here (the photo's 1491px over the card's height), not from the pixels
@@ -352,3 +540,125 @@ const GLSL_JALI_TO_ENV = `      if (jaliT > 0.0 && jStage > 8.5) {
         }
         c = mix(c, w, envWhite * inCard);
       }`;
+
+// ---------- 4d. Level 2 (Postcard v2.3) ----------
+// One person on the main line along the foot of the green blocks, one on the top of the jali, each keeping to their own.
+// Four meeting on the main line raise the ruins, without their domes, piece after piece (and no one more comes on that
+// line); two meeting on the jali bring the person sitting on it with their balloons. Once both are there, the domes come down on balloons, slowly, one after
+// another: the left one, then the right one, then the jhumka in the middle. Each balloon pops a moment after its dome
+// lands, all but the last (the jhumka's, on the tallest tower): the camera zooms into that one, bringing it to the
+// middle of the card, and there it pops: the card goes black at once and the start (the map cell) opens out from the
+// middle, quickly. All of it drawn in
+// the card's own pixels, from the postcard's (L2)
+const L2_RISE = 0.7, L2_EVERY = 0.45, L2_FALL = 7, L2_STAGGER = 2.6, L2_POP_AFTER = 0.8, L2_ZOOM = 1.3;
+const BALLOON_BODY = [85, 46, 82]; // its skin's colour; its body's middle and width in its picture
+function level2Merge(f) {
+  const ledge = f.cells[0] && f.cells[0].ledge, s = micro.l2;
+  if (ledge === 0 && s.bld < 0) { s.bld = 0; s.rose = -1; }
+  else if (ledge === 1 && s.sit < 0) { s.sit = 0; pop(); }
+  else return;
+  if (ledge === 1) later(2.2, () => { if (micro.envLevel && levelNow().script) { const o = personOn(ledge, ledge ? 0.3 : 0.8, ledge ? 0 : Math.PI); if (o) { o.sx = 0.6; o.sy = 1.4; pop(); } } }); // someone to go on with
+}
+function updateLevel2(dt) {
+  const s = micro.l2; if (!s) return;
+  if (s.bld >= 0) {
+    s.bld += dt;
+    const i = Math.floor(s.bld / L2_EVERY); if (i > s.rose && i < L2.bld.length) { s.rose = i; rumble(); }
+  }
+  if (s.sit >= 0) s.sit += dt;
+  const built = s.bld >= (L2.bld.length - 1) * L2_EVERY + L2_RISE;
+  if (built && !s.zr) { s.zr = true; if (l2Item("ruins").zoom) zoomOut(); } // (the view pulls back once each is there, if it is to)
+  if (s.sit > 1.2 && !s.zs) { s.zs = true; if (l2Item("sit").zoom) zoomOut(); }
+  if (s.domes < 0 && built && s.sit > 1.6) s.domes = 0;
+  if (s.domes >= 0) {
+    s.domes += dt; s.popped = s.popped || [];
+    const n = L2.domes.length;
+    L2.domes.forEach((d, i) => { // landed, and a moment on: its balloon pops (the last: the view zooms into it instead)
+      if (s.popped[i] == null && s.domes - i * L2_STAGGER >= L2_FALL + L2_POP_AFTER) {
+        if (i < n - 1) { s.popped[i] = s.domes; pop(); buzz([10, 20]); } else if (s.zoomT == null) s.zoomT = 0;
+      }
+    });
+    if (s.zoomT != null && !s.ended) {
+      s.zoomT += dt;
+      // the camera zooms into the balloon, where it is: the whole picture scaled up about it, kept to the card
+      // the camera zooms into the balloon, bringing it to the middle of the card as it goes; there it pops
+      const [bx, by, d0] = s.zoomAt || (s.zoomAt = s.bodyAt || [FR.x + FR.w / 2, FR.y + FR.h / 2, 40]), e = smooth(Math.min(1, s.zoomT / L2_ZOOM));
+      const z = Math.exp(Math.log(Math.max(1, 0.55 * FR.h / d0)) * e), cvEl = renderer.domElement;
+      const tx = (FR.x + FR.w / 2 - bx) * e, ty = (FR.y + FR.h / 2 - by) * e, L = p => p; // (the whole picture, kept to the card)
+      cvEl.style.transformOrigin = `${bx}px ${by}px`; cvEl.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
+      const lx = X => bx + (X - bx - tx) / z, ly = Y => by + (Y - by - ty) / z; // a point on the screen, in the picture's own place
+      cvEl.style.clipPath = `inset(${ly(FR.y)}px ${innerWidth - lx(FR.x + FR.w)}px ${innerHeight - ly(FR.y + FR.h)}px ${lx(FR.x)}px)`;
+      if (e >= 1) { s.ended = true; cvEl.style.transform = cvEl.style.clipPath = ""; pop(); buzz([20, 40, 60]); splatToStart(); } // (in the middle: it pops)
+    }
+  }
+}
+// the end: the balloon pops, and all at once the card is black; the piece has started over under it (as "start over"
+// does), and the map cell shows itself quickly through a ragged opening in the black
+function splatToStart() {
+  const cv = document.createElement("canvas"), c = cv.getContext("2d");
+  cv.style.cssText = "position:fixed;z-index:1;pointer-events:none"; document.body.appendChild(cv);
+  const N = 150, ph = [rnd(0, TAU), rnd(0, TAU), rnd(0, TAU)], jag = Array.from({ length: N }, () => rnd(-1, 1)), fib = Array.from({ length: N }, () => rnd(0.5, 1.6));
+  const edge = (a, i, hr, out) => hr * (1 + 0.16 * Math.sin(2 * a + ph[0]) + 0.09 * Math.sin(5 * a + ph[1]) + 0.05 * Math.sin(11 * a + ph[2]) + 0.035 * jag[i]) + out * fib[i];
+  const path = (cx, cy, hr, out) => { c.beginPath(); for (let i = 0; i <= N; i++) { const k = i % N, a = k / N * TAU, r = edge(a, k, hr, out); if (i) c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.9); else c.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.9); } c.closePath(); };
+  const t0 = performance.now(); restart();
+  const tick = now => {
+    const t = (now - t0) / 1000, dp = Math.min(2, devicePixelRatio || 1), W = FR.w, H = FR.h, R = Math.hypot(W, H);
+    cv.width = Math.round(W * dp); cv.height = Math.round(H * dp);
+    Object.assign(cv.style, { left: FR.x + "px", top: FR.y + "px", width: W + "px", height: H + "px" });
+    c.setTransform(dp, 0, 0, dp, 0, 0);
+    c.fillStyle = "#050403"; c.fillRect(0, 0, W, H);                              // black, at once
+    const k = t < 0.12 ? 0 : ease(Math.min(1, (t - 0.12) / 0.55)), hr = k * R * 0.8; // (a beat, then it opens, quickly)
+    if (hr > 0) { c.globalCompositeOperation = "destination-out"; path(W / 2, H / 2, hr, 0); c.fill(); c.globalCompositeOperation = "source-over"; }
+    if (t < 0.75) requestAnimationFrame(tick); else cv.remove();
+  };
+  requestAnimationFrame(tick);
+}
+// each piece is a quad with its own picture; rise: how far up out of its own foot it has come (0 to 1)
+const l2Scene = new THREE.Scene(), l2Tex = {};
+const L2_FS = `uniform sampler2D map; uniform float rise, alpha; varying vec2 vUv;
+  void main() { vec2 uv = vec2(vUv.x, vUv.y + (1.0 - rise)); if (uv.y > 1.0) discard; /* (its top first, coming up out of its foot) */ vec4 c = texture2D(map, uv); if (c.a < 0.02) discard; gl_FragColor = vec4(c.rgb, c.a * alpha); }`;
+function l2Quad(src) {
+  const tex = l2Tex[src] || (l2Tex[src] = new THREE.TextureLoader().load(src));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, rise: { value: 1 }, alpha: { value: 1 } }, vertexShader: BACK_VS, fragmentShader: L2_FS, transparent: true, depthTest: false, depthWrite: false }));
+  m.visible = false; l2Scene.add(m); return m;
+}
+let l2Q = null;
+// a piece at x, y (its top left, postcard pixels) w x h, in the card; scaled about its foot (k)
+function l2Place(m, x, y, w, h, rise = 1, alpha = 1, k = 1, d = L2_NO) {
+  const s = FR.h / 1500 * (micro.lvZ || 1), [cx, foot] = cardXY((x + w / 2 - 50) / 2000 + d[0], (y + h) / 1500 + d[1]);
+  m.position.set(cx, -(foot - h * s * k / 2), 0); m.scale.set(w * s * k, h * s * k, 1);
+  m.material.uniforms.rise.value = rise; m.material.uniforms.alpha.value = alpha; m.visible = rise > 0 && alpha > 0;
+}
+const L2_NO = [0, 0];
+// how far one of level 2's things has been moved from where it is in the postcard (in the editor)
+const l2Delta = id => { const b = l2Item(id), a = L2_AT[id]; return b ? [b.x - a[0], b.y - a[1]] : L2_NO; };
+function drawLevel2() {
+  const s = micro.l2; if (!s) return;
+  const dR = l2Delta("ruins"), dS = l2Delta("sit");
+  if (!l2Q) l2Q = { bld: L2.bld.map(p => l2Quad(p[0])), domes: L2.domes.map(p => l2Quad(p[0])), balloons: L2.domes.map(() => l2Quad(L2.balloon[0])), sit: L2.sit.map(p => l2Quad(p[0])) };
+  for (const m of l2Scene.children) m.visible = false;
+  // the ruins: each piece rising out of its own foot, one after another
+  if (s.bld >= 0) L2.bld.forEach(([, x, y, w, h], i) => l2Place(l2Q.bld[i], x, y, w, h, smooth((s.bld - i * L2_EVERY) / L2_RISE), 1, 1, dR));
+  // the sitting person: pops up on the jali; their balloons float up out of their hand
+  if (s.sit >= 0) {
+    const k = s.sit < 0.5 ? 0.6 + 0.5 * Math.sin(Math.min(1, s.sit / 0.5) * Math.PI * 0.75) : 1, a = Math.min(1, s.sit / 0.25);
+    L2.sit.forEach(([, x, y, w, h], i) => {
+      if (i < 2) { const b = ease(Math.min(1, Math.max(0, (s.sit - 0.4 - i * 0.3) / 1.4))), bob = Math.sin(simT * 0.9 + i * 2) * 6; l2Place(l2Q.sit[i], x, y + (1 - b) * 260 + bob, w, h, 1, b, 1, dS); }
+      else l2Place(l2Q.sit[i], x, y, w, h, 1, a, k, dS);
+    });
+  }
+  // the domes on their balloons: each from well above the card down onto its place, slowing as it comes, swaying a little
+  if (s.domes >= 0) L2.domes.forEach(([, x, y, w, h, tx], i) => {
+    const t = (s.domes - i * L2_STAGGER) / L2_FALL; if (t <= 0) return;
+    const p = 1 - Math.pow(1 - Math.min(1, t), 3), dy = -(y + h + 260) * (1 - p), sway = Math.sin(simT * 1.1 + i * 1.7) * 14 * (1 - p);
+    l2Place(l2Q.domes[i], x + sway, y + dy, w, h, 1, 1, 1, dR); // (onto the ruins, wherever they are)
+    const [, bw, bh] = L2.balloon, bob = t >= 1 ? Math.sin(simT * 0.9 + i) * 4 : 0; // (landed: the balloon still tugs a little)
+    const p0 = s.popped && s.popped[i], pt = p0 != null ? (s.domes - p0) / 0.14 : 0; // popped: a quick swell, and gone
+    if (pt < 1) l2Place(l2Q.balloons[i], x + tx + sway, y + dy - bh + bob, bw, bh, 1, 1 - pt, 1 + 0.25 * pt, dR);
+    if (i === L2.domes.length - 1 && pt < 1) { // the last: where its body is, for the camera to zoom into
+      const m = l2Q.balloons[i], sc = m.scale.x / bw;
+      s.bodyAt = [m.position.x + (BALLOON_BODY[0] - bw / 2) * sc, -m.position.y + (BALLOON_BODY[1] - bh / 2) * sc, BALLOON_BODY[2] * sc];
+    }
+  });
+  renderer.render(l2Scene, frontCam);
+}

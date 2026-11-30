@@ -11,7 +11,7 @@ function reset() {
   bursts.length = 0; fusions.length = 0; splits = 0; window.__lifeN = 0; clearInk(); clearCaptions(); clearTalk();
   startMicro(); // the paper is empty until the opening is done; then a person walks in // every start opens under the microscope
 }
-document.getElementById("again").addEventListener("click", reset);
+document.getElementById("again").addEventListener("click", restart); // (straight to level 2, if that is set: transitions.js)
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; simT += dt;
@@ -31,6 +31,6 @@ function frame(now) {
 addEventListener("resize", resize);
 loadMaps().then(() => {
   document.getElementById("loading").remove();
-  resize(); reset();
+  resize(); restart();
   requestAnimationFrame(t => { last = t; frame(t); });
 });

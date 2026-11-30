@@ -7,6 +7,7 @@
 const GLSL_DECLARATIONS = `uniform sampler2D field; uniform sampler2D maps; uniform vec2 res; uniform float dpr; uniform int mode; uniform int n;
     uniform vec4 A[${MICRO_MAX}]; uniform vec4 B[${MICRO_MAX}];
     uniform vec2 centre; uniform float rin, rout, rim; uniform vec2 orbC; uniform float orbR, k, tissueA, bgA, seed, tile, dissolve; uniform float wrap; uniform float cellR; uniform sampler2D delhi, delhi1950, headT, jali1, jali2; uniform vec4 rev, zoomL; uniform float fillAmt, tm, torn, gray, jaliT, jaliS, jaliR, jaliI, jaliSweep, jStage; uniform sampler2D jaliFull; uniform vec2 jaliP, jaliPs; uniform vec2 crackP[8]; uniform vec2 crackC[5]; uniform sampler2D jaliOld; uniform int pcN; uniform float jPan, jN; uniform vec4 pcR[16]; uniform vec4 pcA[16]; uniform float pcS[16]; uniform vec3 bgCol;
+    float jSeam = 0.0; // the dark seams round the jali panels (jali-sequence.js), kept dark when all turns white (transitions.js)
     uniform vec4 win; uniform float mapOff, cutR, cutA, cutP, hole, lift; uniform vec2 cutC;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);

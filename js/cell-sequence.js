@@ -64,7 +64,7 @@ const GLSL_CELL_PAPER = `    // silver: the cell walls, a cool grey with a littl
       float th = 0.38 + 0.24 * fillAmt + 0.11 * sin(tm * 0.33 + seed) + 0.04 * sin(tm * 0.9), w = fwidth(m) * 1.2 + 0.002;
       // each photograph drifts and breathes a little, so the stone itself seems to move behind the cells
       vec2 da = vec2(sin(tm * 0.11), cos(tm * 0.09)) * 0.03 * res, db = vec2(cos(tm * 0.08 + 1.0), sin(tm * 0.1 + 2.0)) * 0.03 * res;
-      vec3 a = texture2D(jali1, cover(sp + da, 1093.0 / 1500.0, 1.08 + 0.05 * sin(tm * 0.13))).rgb, b = texture2D(jali2, cover(sp + db, 1074.0 / 1500.0, 1.08 + 0.05 * cos(tm * 0.12))).rgb;
+      vec3 a = texture2D(jaliOld, cover(sp + da, 1093.0 / 1500.0, 1.08 + 0.05 * sin(tm * 0.13))).rgb, b = texture2D(jali2, cover(sp + db, 1074.0 / 1500.0, 1.08 + 0.05 * cos(tm * 0.12))).rgb;
       vec3 c = mix(a, b, smoothstep(th - w, th + w, m));
       return mix(c, silver(sp), (1.0 - smoothstep(w, w * 3.0, abs(m - th))) * 0.9);
     }`;
@@ -132,7 +132,7 @@ const GLSL_CELL_TISSUE = `      } else if (jaliT > 0.0 && jStage > 3.5) {
           float ti = mi - 1.0, tc = mod(ti, 4.0), tr = floor(ti / 4.0);
           vec3 img = mi > 0.5 ? texture2D(delhi1950, vec2((tc + muv.x) / 4.0, 1.0 - (tr + muv.y) / 3.0)).rgb
                    : bt.w > 1.5 ? texture2D(delhi, vec2(muv.x, 1.0 - muv.y)).rgb
-                   : bt.w > 0.5 ? texture2D(jali2, cover(sp, 1074.0 / 1500.0, 1.0)).rgb : texture2D(jali1, cover(sp, 1093.0 / 1500.0, 1.0)).rgb;
+                   : bt.w > 0.5 ? texture2D(jali2, cover(sp, 1074.0 / 1500.0, 1.0)).rgb : texture2D(jaliOld, cover(sp, 1093.0 / 1500.0, 1.0)).rgb; // (jali1.jpg: jali1 is now the panels sheet)
           img *= 0.8 + 0.2 * smoothstep(gap, gap + 0.3 * mr, edge);              // a soft shade in from the edge, so each reads as a cell
           col = mix(col, silver(p - ct.xy) * (0.85 + 0.15 * smoothstep(0.0, gap, edge)), smoothstep(-px * 1.2, 0.0, edge));
           col = mix(col, img, inReal);

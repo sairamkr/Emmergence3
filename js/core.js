@@ -10,7 +10,7 @@
 // The panel shows this as JSON. Changes are kept in this browser only; "copy" gives the JSON to bake back in here.
 const DEFAULTS = {
   circle: { size: 1.9, spin: 0.6 },
-  people: { firstWalkerFills: 0.86, firstSize: 1.2, shrinkEachSplit: 0.86, smallestSize: 0.85, stroll: 2.6, gatherPull: 3, gatherAtCount: 4, popIntoLargeSeconds: 0.7 },
+  people: { firstWalkerFills: 0.86, firstSize: 1.2, shrinkEachSplit: 0.86, smallestSize: 0.85, stroll: 2.99, gatherPull: 3, gatherAtCount: 4, popIntoLargeSeconds: 0.7 },
   creatures: {
     firstLivesSeconds: [3, 6], laterLivesSeconds: [14, 34], shortLivesFor: 4, lengthenOver: 30, largeLivesAtLeastSeconds: [28, 46],
     birdChance: 0.6, birdSpeed: 1.6, birdCirclingSpeed: 2.8, birdsCircleAboveHeight: 0.9,
@@ -170,12 +170,11 @@ const FR = { x: 0, y: 0, w: 1, h: 1, kind: "cell", grow: 0, land: 0 };
 const LAND_B = [70 / 1552, 60 / 1552, 72 / 1552, 74 / 1552]; // red border widths (top, right, bottom, left) as shares of the inner width
 function frameTarget(kind) {
   // the card on the site's page, sized as the Metamorphosis exploration's: on a wide screen (821px and up, wider than tall)
-  // a 4:3 card as large as fits with 48px all round, centred, with Back in the margin to its left; on a phone the same
-  // 4:3 postcard, 16px from the sides (below Back when it's upright)
+  // a 4:3 card as large as fits with 48px all round, centred, with Back in the margin to its left; otherwise (a phone,
+  // or any narrow or upright window) the whole screen, Back over its top left corner. Exactly as Metamorphosis does
   { const W = innerWidth, H = innerHeight;
     if (W >= 821 && W >= H) { const w = Math.min(W - 96, (H - 96) * 4 / 3), h = w * 3 / 4; return { x: (W - w) / 2, y: (H - h) / 2, w, h }; }
-    const top = H > W ? 72 : 16, w = Math.min(W - 32, (H - top - 16) * 4 / 3), h = w * 3 / 4;
-    return { x: (W - w) / 2, y: Math.max(top, (H - h) / 2), w, h }; }
+    return { x: 0, y: 0, w: W, h: H }; }
   const W = innerWidth, H = innerHeight, m = 0.045 * Math.min(W, H) + 6;
   const fit = (a, bw = 0, bh = 0) => { let w = Math.min(W - 2 * m, (H - 2 * m) * a); w = Math.min(w, (W - 2 * m) / (1 + bw)); let h = w / a; if (h * (1 + bh) > H - 2 * m) { h = (H - 2 * m) / (1 + bh); w = h * a; } return { x: (W - w) / 2, y: (H - h) / 2, w, h }; };
   if (kind === "land") { const r = fit(1552 / 1242, LAND_B[1] + LAND_B[3], (LAND_B[0] + LAND_B[2]) * 1552 / 1242); return r; }
@@ -195,9 +194,9 @@ function updateFrame(dt, snap) {
   winEl.classList.toggle("land", FR.land > 0.01);
   { // the Back button and the label: to the left of the card, halfway down, on a wide screen; over its top-left corner when
     // the card is the whole screen (as Metamorphosis does)
-    const full = FR.x < 140; siteEl.classList.toggle("side", !full); // (no room to its left: over the top-left corner)
+    const full = FR.x < 4; siteEl.classList.toggle("side", !full); // (the whole screen: over the top-left corner)
     if (full) Object.assign(siteEl.style, { left: "max(16px, env(safe-area-inset-left))", top: "max(16px, env(safe-area-inset-top))", right: "", transform: "" });
-    else Object.assign(siteEl.style, { left: Math.max(16, FR.x - 32) + "px", top: FR.y + FR.h / 2 + "px", transform: "translate(-100%, -50%)" });
+    else Object.assign(siteEl.style, { left: Math.max(16, FR.x - 172) + "px", top: FR.y + FR.h / 2 + "px", transform: "translateY(-50%)" }); // (Metamorphosis: 172px left of the card)
   }
   Object.assign(fernEl.style, { left: FR.x + "px", top: FR.y + FR.h * 0.78 + "px", width: FR.w + "px", height: FR.h * 0.22 + "px", opacity: FR.land.toFixed(3) });
   Object.assign(winEl.style, { left: FR.x - b[3] + "px", top: FR.y - b[0] + "px", width: FR.w + b[1] + b[3] + "px", height: FR.h + b[0] + b[2] + "px", borderWidth: b.map(v => v.toFixed(1) + "px").join(" ") });

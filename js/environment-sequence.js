@@ -513,7 +513,7 @@ function makeCell(x, z, R, tile, sx = 1, sy = 1) {
 // ---------- the look of a cell: a walking figure, from a sheet of 23 drawn frames (5 to a row) ----------
 // The sphere underneath still does the squeezing sums; what you see is the figure, squashed and pulled apart with it.
 // walk3.png: your brick walk cycle (NewWalkcycle2, 23 frames), at the drawing's own size (768px a frame, 5 to a row, 5
-// rows), so it never goes soft (walk.png: the old figure). The drawn frames are not evenly spaced through the stride, so
+// rows), so it never goes soft. The drawn frames are not evenly spaced through the stride, so
 // each is held for its share of it (WALK_DUR, measured from how much the figure changes to the next frame), and the walk
 // moves at an even pace. The brick disc head is drawn on its own (bdisc.png) and rolls as they walk
 const WALK_TEX = new THREE.TextureLoader().load(lite("walk3.png")); WALK_TEX.encoding = THREE.sRGBEncoding; WALK_TEX.anisotropy = 4;
@@ -536,9 +536,17 @@ function walkSprite(o) {
 // it sits on the figure and how big, as parts of a frame (from walk3.py)
 const BDISC_TEX = new THREE.TextureLoader().load("bdisc.png"); BDISC_TEX.encoding = THREE.sRGBEncoding; BDISC_TEX.anisotropy = 4;
 const HEAD_MAT = new THREE.MeshBasicMaterial({ map: BDISC_TEX, alphaTest: 0.5, side: THREE.DoubleSide, depthTest: false });
+// the other heads (OtherOdds): one person in four gets one of these instead of the brick disc, each as likely as the next
+const HEAD_OTHERS = ["disc-lotus.png", "disc-stone.png", "disc-star.png", "disc-painted.png", "disc-dome.png"].map(src => {
+  const t = new THREE.TextureLoader().load(src); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, depthTest: false });
+});
+// RANDOM_HEADS: the other heads on or off (false: everyone has the brick disc)
+const RANDOM_HEADS = true, OTHER_HEAD_CHANCE = 0.25;
+const headMatOf = o => { if (o.headK == null) o.headK = RANDOM_HEADS && Math.random() < OTHER_HEAD_CHANCE ? 1 + Math.floor(Math.random() * HEAD_OTHERS.length) : 0; return o.headK ? HEAD_OTHERS[o.headK - 1] : HEAD_MAT; };
 const HEAD_X = 0.057, HEAD_Y = 0.7391, HEAD_D = 0.2982, HEAD_GEO = new THREE.PlaneGeometry(1, 1), headM = new THREE.Matrix4(), headR = new THREE.Matrix4();
 function headSprite(o) {
-  const m = new THREE.Mesh(HEAD_GEO, HEAD_MAT); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.cell = o; m.userData.head = true; m.layers.enable(2); scene.add(m); return m;
+  const m = new THREE.Mesh(HEAD_GEO, headMatOf(o)); m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.cell = o; m.userData.head = true; m.layers.enable(2); scene.add(m); return m;
 }
 function setFrame(m, f) {
   if (m.userData.frame === f) return; m.userData.frame = f;
@@ -869,7 +877,7 @@ function inkAt(x, z, r, cell = null) {
 }
 const inkSize = o => o.orb ? CFG.ink.reachCircle : CFG.ink.reachPerson + CFG.ink.reachPerSize * o.R;
 function updateInk(dt) {
-  for (const o of cells) if (o.p > 0.04 && !o.inkP && !o.fusing) o.inkP = inkAt(o.x, o.z, inkSize(o), o);
+  if (!micro.envLevel) for (const o of cells) if (o.p > 0.04 && !o.inkP && !o.fusing) o.inkP = inkAt(o.x, o.z, inkSize(o), o); // (in a level: none under them)
   for (let i = inkLive.length - 1; i >= 0; i--) {
     const p = inkLive[i]; let w = 1;
     if (p.cell) {
@@ -880,8 +888,8 @@ function updateInk(dt) {
         if (o.p <= 0.001 && p.grow < 0.03) { o.inkP = null; inkPatches[p.slot].set(0, 0, 0, 0); inkLive.splice(i, 1); continue; }
       }
     } else {
-      p.grow = Math.min(1, p.grow + dt / 1.6); p.age += dt;
-      w = 1 - smooth((p.age - CFG.ink.holdSeconds) / Math.max(0.05, CFG.ink.fadeSeconds));                                           // fades away completely
+      p.grow = Math.min(1, p.grow + dt / (p.fast ? 0.35 : 1.6)); p.age += dt;
+      w = p.fast ? 1 - smooth((p.age - 0.5) / 1.1) : 1 - smooth((p.age - CFG.ink.holdSeconds) / Math.max(0.05, CFG.ink.fadeSeconds)); // fades away completely
       if (w <= 0) { inkPatches[p.slot].set(0, 0, 0, 0); inkLive.splice(i, 1); continue; }
     }
     let rad = p.r * p.grow;
@@ -893,13 +901,15 @@ function updateInk(dt) {
 function clearInk() { inkLive.length = 0; for (const v of inkPatches) v.set(0, 0, 0, 0); }
 // people aren't squeezed. A touch pops one, and the pop is how they split: two people fly out of the burst.
 let popSeen = false;
-function popPerson(o) {
+function popPerson(o, at) {
   if (!cells.includes(o) || o.fusing) return;
+  o.tapAt = at;
   if (envPeopleOn() && !envTappable()) return; // not until the arch is out of view (transitions.js, 4b)
+  if (micro.envLevel && levelNow().script && o.ledge === 1) { if ((micro.l2.edgeSplits || 0) >= 2) return; micro.l2.edgeSplits = (micro.l2.edgeSplits || 0) + 1; } // (level 2: those on the jali's edge split only twice)
   if (arrivalTap(o)) return; // during the arrival a tap steps the camera back instead of popping
   o.noHatch = envPeopleOn() && envPersonSplit(o); // on the green, the first split sends up the bird instead
   o.p = 2; divide(o); buzz([12, 30, 18]); // (the first pop on the green also brings the D chime and the white: transitions.js, 4b)
-  if (!popSeen) { popSeen = true; hint("four together become something larger"); }
+  if (!popSeen && !envPeopleOn()) { popSeen = true; hint("four together become something larger"); } // (after the arch: written in the card as they walk out, transitions.js)
 }
 function divide(o) {
   if (!cells.includes(o)) return;
@@ -913,17 +923,20 @@ function divide(o) {
   for (const side of full ? [0] : [-1, 1]) {
     // a daughter keeps the map; now and then it drifts to a neighbouring fragment
     const tile = Math.random() < 0.7 ? o.tile : (o.tile + (Math.random() < 0.5 ? 1 : MAPS.length - 1)) % MAPS.length;
-    const c = makeCell(o.x + ri.x * off * side, o.z + ri.z * off * side, R2, tile, 1.3, 0.75);
+    const c = makeCell(o.x + ri.x * off * side, o.z + ri.z * off * side, R2, tile, 1.3, 0.75); c.ledge = o.ledge; // (on the same ledge)
     c.vx = ri.x * side * 7; c.vz = ri.z * side * 7; c.svx = -2; c.svy = 2;
     if (side !== -1 && Math.random() < CFG.speech.onSplit) { const born = c, line = pick(o.orb ? CFG.dialogue.split : CFG.dialogue.pop); later(0.5, () => converse(born, line)); }
   }
-  { const p = o.inkP || inkAt(o.x, o.z, inkSize(o)); if (p) { p.cell = null; p.x = o.x; p.z = o.z; } o.inkP = null; } // the patch is let go to finish spreading
+  if (micro.envLevel) { // in a level: the ink where they were tapped, quick to come and go
+    if (o.inkP) { inkPatches[o.inkP.slot].set(0, 0, 0, 0); inkLive.splice(inkLive.indexOf(o.inkP), 1); o.inkP = null; }
+    const g = o.tapAt && groundAt(...o.tapAt), p = inkAt(g ? g.x : o.x, g ? g.z : o.z, inkSize(o)); if (p) p.fast = true;
+  } else { const p = o.inkP || inkAt(o.x, o.z, inkSize(o)); if (p) { p.cell = null; p.x = o.x; p.z = o.z; } o.inkP = null; } // the patch is let go to finish spreading
   disposeCell(o);
   const hatches = CREATURES && !o.noHatch;
   if (hatches) hatch(o.x, o.z, o.tile, o.giant ? CFG.people.firstSize : R); // one creature (the first on the green is the bird: no other)
   pop(); if (hatches) flutter(0.1); buzz([15, 30, 40]);
   splits++;
-  if (splits === 1) hint("every cell divides · tap a creature");
+  if (splits === 1 && !envPeopleOn()) hint("every cell divides · tap a creature");
   else if (splits === 3) hint("");
 }
 
@@ -961,16 +974,16 @@ function hatch(x, z, tile, R) {
   if (small.length > CAP) { const old = small.find(k => !k.launch && !k.meeting); if (old) startDeath(old); }
 }
 // ---------- clumping: four cells that cling together fuse into one large creature ----------
-let FUSE_N = CFG.people.gatherAtCount; const FUSE_HOLD = 1.8, FUSE_T = 1.6, BIG_CAP = 5;
+let FUSE_N = CFG.people.gatherAtCount; const FUSE_HOLD = 0.7, FUSE_T = 1.6, BIG_CAP = 5;
 const fusions = [];
 function clumps() { // groups of cells touching one another
-  const free = cells.filter(o => o.held == null && !o.fusing && o.age > 1.2), seen = new Set(), out = [];
+  const free = cells.filter(o => o.held == null && !o.fusing && o.age > 1.2 && mergeOK(o)), seen = new Set(), out = [];
   for (const o of free) {
     if (seen.has(o)) continue;
     const comp = [o], st = [o]; seen.add(o);
     while (st.length) {
       const a = st.pop();
-      for (const b of free) if (!seen.has(b) && Math.hypot(a.x - b.x, a.z - b.z) < (a.R + b.R) * 1.3) { seen.add(b); comp.push(b); st.push(b); }
+      for (const b of free) if (!seen.has(b) && b.ledge === a.ledge && Math.hypot(a.x - b.x, a.z - b.z) < (a.R + b.R) * 1.3) { seen.add(b); comp.push(b); st.push(b); }
     }
     out.push(comp);
   }
@@ -980,11 +993,11 @@ function updateClumps(dt) {
   const inBig = new Set();
   if (levelFull()) { for (const o of cells) o.clumpT = 0; return; } // the level's buildings are all up: no more meeting
   for (const comp of clumps()) {
-    if (comp.length < FUSE_N) continue;
+    const N = fuseN(comp[0]); if (comp.length < N) continue;
     for (const o of comp) { inBig.add(o); o.clumpT = (o.clumpT || 0) + dt; }
     if (Math.min(...comp.map(o => o.clumpT)) > FUSE_HOLD) {
       const cx = comp.reduce((a, o) => a + o.x, 0) / comp.length, cz = comp.reduce((a, o) => a + o.z, 0) / comp.length;
-      const four = comp.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz)).slice(0, FUSE_N);
+      const four = comp.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz)).slice(0, N);
       startFusion(four);
     }
   }
@@ -1005,7 +1018,7 @@ function startFusion(group) {
   f.genome = g;
   fusions.push(f);
   squelch();
-  if (!bigSeen) { bigSeen = true; hint(CRACKING ? "four together raise a building · tap it to crack it open" : "four together raise a building"); }
+  if (!bigSeen && !envPeopleOn()) { bigSeen = true; hint(CRACKING ? "four together raise a building · tap it to crack it open" : "four together raise a building"); }
 }
 let bigSeen = false;
 function updateFusions(dt) {
@@ -1013,7 +1026,7 @@ function updateFusions(dt) {
     const f = fusions[i]; f.t += dt;
     let t = Math.min(1, f.t / FUSE_T);
     // they lean in and bonk their heads together, bounce back a little, then pop away and the building is simply there
-    const BONK = 0.42, POP = 0.75;
+    const BONK = 0.3, POP = 0.55;
     for (const o of f.cells) {
       // in a row, side by side, each head just touching the next (the disc is HEAD_D of a frame across)
       const rank = [...f.cells].sort((a, b) => a.fx0 - b.fx0).indexOf(o), n = f.cells.length;
@@ -1025,7 +1038,7 @@ function updateFusions(dt) {
     if (f.t >= BONK && !f.bonked) { f.bonked = true; if (!playSound(Math.floor(rnd(0, N_KNOCK)), 0.5)) pop(); buzz([10, 15, 30]); } // the knock
     if (f.t >= POP) {
       for (const o of f.cells) if (!o.popped) disposeCell(o);
-      riseFromFusion(f); // four people become a building (they used to become one large creature)
+      if (levelNow().script && micro.envLevel) level2Merge(f); else riseFromFusion(f); // four people become a building (level 2: its own things)
       const [sx, sy] = toScreen(new THREE.Vector3(f.x, f.R, f.z));
       const [ex] = toScreen(new THREE.Vector3(f.x, f.R, f.z).addScaledVector(camR, f.R * 3.4));
       pop(); rustle(0); buzz([20, 40, 60]);
@@ -1054,21 +1067,8 @@ const BUILDINGS = {
     },
     start: () => ["arch", "arcade"], queue: () => [["pillar"], ["frieze", "blue"]], // the arch stands on the arcade, so they come up together
   },
-  // the ruins: one of two ruins (the onion dome on rubble, or on the arcade), then the other, then the tower with the
-  // jhumka dome and the shop below it, then the checkered floor
-  ruins: {
-    W: 1109, H: 1412, base: 1000, order: ["floor", "tower", "ruin1", "ruin2", "shop"],
-    parts: {
-      floor: { src: "bld-floor.png", x: 17, y: 813, w: 1092, h: 599 },
-      tower: { src: "bld-tower.png", x: 240, y: 0, w: 323, h: 885 },
-      ruin1: { src: "bld-ruin1.png", x: 0, y: 519, w: 628, h: 485 },
-      ruin2: { src: "bld-ruin2.png", x: 525, y: 478, w: 572, h: 527 },
-      shop: { src: "bld-shop.png", x: 332, y: 589, w: 298, h: 237 },
-    },
-    start: () => [Math.random() < 0.5 ? "ruin1" : "ruin2"], queue: st => [[st[0] === "ruin1" ? "ruin2" : "ruin1"], ["tower", "shop"], ["floor"]],
-  },
 };
-const BUILDING_KIND = "arch"; // which collage four people raise ("arch" or "ruins")
+const BUILDING_KIND = "arch"; // which collage four people raise (the only one now; level 2 has its own pieces, L2)
 for (const K in BUILDINGS) for (const k in BUILDINGS[K].parts) { const P = BUILDINGS[K].parts[k], im = new Image(); im.src = P.src; P.img = im; }
 // world units per collage pixel, from your Postcard v2.8: a building stands about 1.7 times a person's height (the arch
 // building's 1064px about 7.1 units; a person, disc to feet, 4.2 units at size 1). Both collages share it
@@ -1099,17 +1099,59 @@ function updateBuildingRise(r, dt) { // called every frame while a piece is comi
   r.arrive.t += dt; const done = r.arrive.t >= BLD_RISE_T;
   if (done) r.arrive = null; drawBuilding(r);
 }
-// THE LEVEL: where each building goes, in the order they are raised, and how big (made in editor.html, which keeps it in
-// this browser; "copy" there gives the list to paste here as the default). x: its middle, across the locked view (0 the
-// left edge, 1 the right); s: its size (1 = BLD_S). The list is the whole level: once its buildings are all up (or
-// rising), people no longer meet, and no more go up
-const LEVEL_DEFAULT = [{ x: 0.22, s: 1 }, { x: 0.527, s: 1 }, { x: 0.86, s: 1.01 }];
-const LEVEL_KEY = "squish-level-v1";
-function levelSlots() { try { const v = JSON.parse(localStorage.getItem(LEVEL_KEY)); if (Array.isArray(v) && v.every(b => typeof b.x === "number")) return v; } catch (e) {} return LEVEL_DEFAULT; }
-const levelFull = () => micro.envLevel && ruins.filter(r => r.btype && !r.parent).length + fusions.length >= levelSlots().length;
+// THE LEVELS. Each one's buildings: where each goes, in the order they are raised, and how big (made in editor.html,
+// which keeps them in this browser; "copy as code" there gives the lists to paste here as the defaults). x: its middle,
+// across the level's first view (0 the left edge, 1 the right); y: its foot, down it (0 the top, 1 the bottom); s: its
+// size (1 = BLD_S); zoom: once it is up, the view pulls back (ZOOM_STEP, transitions.js). Level 2's are its two things,
+// by id: the ruins (x, y: the middle of their foot) and the sitting person (x, y: their feet). Each list is its whole level: once
+// its buildings are all up (or rising), people no longer meet, and no more go up; then the ink floods the card and the
+// next level comes up out of it (transitions.js, 4c)
+const LEVEL_SLOTS = [
+  [{ x: 0.184, y: 0.818, s: 1, zoom: true }, { x: 0.574, y: 0.814, s: 1.32, zoom: true }, { x: 1.028, y: 0.816, s: 1.9, zoom: false }], // 1: the grass path
+  [{ id: "ruins", x: 0.244, y: 0.925, zoom: false }, { id: "sit", x: 0.774, y: 0.679, zoom: false }],                                     // 2
+];
+const L2_AT = { ruins: [0.2445, 0.9247], sit: [0.774, 0.6787] }; // where level 2's two things are in the postcard (as above)
+const l2Item = id => levelSlots(1).find(b => b.id === id) || LEVEL_SLOTS[1].find(b => b.id === id);
+// what each level is. 1: the grass path past the arch, the arch building. 2 (Postcard v2.3, its own script: transitions.js
+// 4d): the people smaller (zoom); two lines they walk on (ledges: u across the view, v their feet, down the view; size:
+// how big a person is there), each keeping to their own: the main one along the foot of the green blocks, nearer, so
+// bigger, and the top of the jali block (Humayun's tomb) on the right
+const LEVELS = [
+  { kind: "arch" },
+  { kind: "arch", zoom: 0.4, script: "l2", // (its own script: kind is not used)
+    ledges: [{ u0: 0.255, u1: 0.725, v: 0.924, size: 1.55 }, { u0: 0.7475, u1: 0.995, v: 0.519, size: 1 }],
+    blocks: [{ map: "green.jpg", u0: 0.2375, u1: 0.49, v: 0.538, off: 0.1 }, { map: "green.jpg", u0: 0.484, u1: 0.736, v: 0.677, off: 0.55 }, { map: "l2-jali.jpg", u0: 0.733, u1: 1.03, v: 0.519, off: 0 }] },
+];
+// level 2's pieces, where each is in Postcard v2.3 (its own pixels, 2100 x 1500; the card shows its middle 2000 across):
+// src, x, y, w, h (each found by matching it into the postcard)
+const L2 = {
+  // the ruins without their domes, back to front, in the order they rise (the floor first)
+  bld: [["l2-floor.png", -6, 1364, 1079, 420], ["l2-pillar.png", 204, 699, 96, 569], ["l2-tower.png", 300, 699, 227, 341], ["l2-shop.png", 296, 972, 548, 327], ["l2-ruin2a.png", 489, 1032, 207, 349], ["l2-ruin2b.png", 679, 1085, 382, 303], ["l2-ruin1.png", 0, 1108, 592, 279], ["l2-ball.png", 242, 1191, 73, 73], ["l2-sign.png", 495, 1030, 97, 39]],
+  // the domes, where they land, in the order they come down: the left one, the right one, then the jhumka in the middle;
+  // tx: where on its top the balloon's string is tied
+  domes: [["l2-dome1.png", 58, 924, 172, 230, 88], ["l2-dome2.png", 517, 861, 144, 180, 74], ["l2-jhumka.png", 301, 352, 177, 335, 151]],
+  balloon: ["l2-balloon.png", 127, 225], // a small balloon, its string's end at its bottom left (0, 224)
+  // the person sitting on the jali with their two balloons (back to front)
+  sit: [["l2-bal-grey.png", 1350, 104, 176, 522], ["l2-bal-cloud.png", 1498, 30, 225, 596], ["l2-sit.png", 1414, 443, 368, 575], ["l2-ball.png", 1440, 570, 73, 73], ["l2-sithead.png", 1458, 357, 229, 229]], // (the orange ball in their hand)
+};
+const LEVEL_KEY = "squish-levels-v2", LEVEL_KEY1 = "squish-level-v1"; // (v1: level 1 alone, from the editor before there were two)
+const levelNow = () => LEVELS[Math.min(LEVELS.length - 1, micro.levelN || 0)];
+function levelSlots(n = micro.levelN || 0) {
+  const ok = v => Array.isArray(v) && v.every(b => b && typeof b.x === "number");
+  try { const v = JSON.parse(localStorage.getItem(LEVEL_KEY)); if (Array.isArray(v) && ok(v[n])) return v[n]; } catch (e) {}
+  if (n === 0) try { const v = JSON.parse(localStorage.getItem(LEVEL_KEY1)); if (ok(v)) return v; } catch (e) {}
+  return LEVEL_SLOTS[n] || [];
+}
+const levelBuilt = () => ruins.filter(r => r.btype && !r.parent);
+const levelFull = () => micro.envLevel && !levelNow().script && levelBuilt().length + fusions.length >= levelSlots().length;
+// whether this person may still meet others: in level 2, only while what their line makes hasn't been made (the main
+// line: the ruins; the jali's top: the person sitting on it)
+// how many it takes to meet: level 2's jali, two; otherwise FUSE_N
+const fuseN = o => micro.envLevel && levelNow().script && o && o.ledge === 1 ? 2 : FUSE_N;
+const mergeOK = o => !(micro.envLevel && levelNow().script) || (o.ledge === 0 ? micro.l2.bld < 0 : o.ledge === 1 ? micro.l2.sit < 0 : false);
 function riseFromFusion(f) {
-  const D = BUILDINGS[BUILDING_KIND], st = D.start(), Rz = D.res || BLD_RES;
-  const slot = micro.envLevel ? levelSlots()[ruins.filter(r => r.btype && !r.parent).length] : null; // its place in the level, if it has one
+  const kind = micro.envLevel ? levelNow().kind : BUILDING_KIND, D = BUILDINGS[kind], st = D.start(), Rz = D.res || BLD_RES;
+  const slot = micro.envLevel ? levelSlots()[levelBuilt().length] : null; // its place in the level, if it has one
   // its start's extent across, and how tall it stands
   const ax = Math.min(...st.map(k => D.parts[k].x)), bx = Math.max(...st.map(k => D.parts[k].x + D.parts[k].w)), ty = Math.min(...st.map(k => D.parts[k].y));
   const P = { x: ax, w: bx - ax, h: D.base - ty };
@@ -1122,9 +1164,9 @@ function riseFromFusion(f) {
   const g = new THREE.Group(); g.add(m);
   let [px, pz] = openSpot(f.x, f.z, P.w * s * 0.35 + CFG.buildings.gapLarge, D.base * s, P.w * s);
   if (micro.lineZ != null) pz = micro.lineZ; // on the line, its foot on the grass
-  if (slot) { const g = groundOf(screenToTile(FR.x + slot.x * FR.w, 0)[0], GROUND_Y - 0.02); if (g) px = g.x; }
+  if (slot) { const g = groundAt(...cardXY(slot.x, slot.y ?? 0.965)); if (g) { px = g.x; pz = g.z; } } // (where it is in the level's first view)
   const r = placeRuin({ g, r: P.w * s * 0.35 }, px, pz, { yaw: 0, tilt: false, sink: 0, rise: 0, kind: "collage" }); // it stands at the ground; its picture rises
-  Object.assign(r, { btype: BUILDING_KIND, s, crackable: CRACKING, cracks: 0, pic: m, tex, ctx: cv.getContext("2d"), parts: new Set(st), queue: D.queue(st),
+  Object.assign(r, { slot, btype: kind, s, crackable: CRACKING, cracks: 0, pic: m, tex, ctx: cv.getContext("2d"), parts: new Set(st), queue: D.queue(st),
     x0, y0, W, H, height: P.h * s, arrive: { parts: st, t: 0 } });
   r.uvOf = (lx, ly) => [(lx - x0) / W, (ly - y0) / H];
   r.solidAt = (u, v) => { const d = r.alphaData; if (!d) return true; const cw = cv.width, ch = cv.height, i = (Math.min(ch - 1, Math.max(0, Math.floor((1 - v) * ch))) * cw + Math.min(cw - 1, Math.max(0, Math.floor(u * cw)))) * 4; return d[i + 3] > 127; };
@@ -1138,7 +1180,7 @@ function riseFromFusion(f) {
 function growWhole(r) {
   later(BLD_RISE_T + 0.35, () => {
     if (!ruins.includes(r)) return;
-    const next = r.queue.shift(); if (!next) return walkOutOf(r);
+    const next = r.queue.shift(); if (!next) { if (r.slot && r.slot.zoom) zoomOut(); return walkOutOf(r); } // (whole: the view pulls back, if it is to)
     next.forEach(k => r.parts.add(k)); r.arrive = { parts: next, t: 0 }; drawBuilding(r); rumble(); growWhole(r);
   });
 }
@@ -1148,7 +1190,8 @@ function walkOutOf(r) {
   const door = D.parts.arch || D.parts[D.order[D.order.length - 1]], dx = (door.x + door.w / 2) * (r.s || BLD_S) + r.x0;
   // in front of it, never behind: whichever way along the ground comes down the screen (towards you)
   const yA = toScreen(new THREE.Vector3(r.x, 0, r.z))[1], yB = toScreen(new THREE.Vector3(r.x, 0, r.z + 1))[1], fwd = yB > yA ? 1 : -1;
-  const o = makeCell(r.x + dx, r.z + fwd * (r.r * 0.6 + R * 0.8), R, Math.floor(rnd(0, MAPS.length))); o.onGreen = true; o.sx = 0.6; o.sy = 1.4;
+  const ox = micro.ledgeW ? Math.min(BOUNDS.x1 - R, Math.max(BOUNDS.x0 + R, r.x + dx)) : r.x + dx; // (a level with ledges: out onto the nearest)
+  const o = makeCell(ox, micro.ledgeW ? pathZ(ox) : r.z + fwd * (r.r * 0.6 + R * 0.8), R, Math.floor(rnd(0, MAPS.length))); o.onGreen = true; o.sx = 0.6; o.sy = 1.4;
   o.walking = true; o.wand = 0; o.dir = 1; o.vx = R * 2.4; o.walkT = rnd(2.5, 3.5);
   pop(); buzz([10, 20, 10]);
 }
@@ -1611,7 +1654,7 @@ cv.addEventListener("pointerdown", ev => {
   if (hit) {
     let o = hit.object; while (o && !o.userData.cell && !o.userData.creature) o = o.parent;
     if (o == null && hit.object.userData.ruin) { const r = hit.object.userData.ruin; if (!r.solidAt || !hit.uv || r.solidAt(hit.uv.x, hit.uv.y)) crackBuilding(r, hit.point); pointers.set(ev.pointerId, rec); return; } // a tap on a building cracks it open
-    if (o && o.userData.cell && !o.userData.cell.orb) popPerson(o.userData.cell); // people aren't squeezed: a touch pops them
+    if (o && o.userData.cell && !o.userData.cell.orb) popPerson(o.userData.cell, [ev.clientX, ev.clientY]); // people aren't squeezed: a touch pops them
     else if (o && o.userData.cell) { const cell = o.userData.cell; cell.held = ev.pointerId; rec.cell = cell; squeezeStart(cell); buzz(8); }
     else if (o && o.userData.creature) { const c = o.userData.creature; if (!c.launch && c.leaving == null && !c.meeting && !c.dying) { c.launch = { t: 0, dur: 0.5, fx: c.x, fz: c.z, tx: c.x, tz: c.z, h: 1.4 }; flutter(0, 0.22); } }
   }
@@ -1816,13 +1859,14 @@ function updateEnvironment(dt) {
       o.walking = !o.walking;
       if (micro.envLevel) { // the level: long walks up and down the whole path, short stops, mostly towards the side with more room
         o.walkT = o.walking ? rnd(4, 9) : rnd(0.6, 1.8);
-        const k = (o.x - BOUNDS.x0) / Math.max(1e-3, BOUNDS.x1 - BOUNDS.x0); o.wand = Math.random() < k ? Math.PI : 0;
+        const [x0, x1] = xRange(o), k = (o.x - x0) / Math.max(1e-3, x1 - x0); o.wand = Math.random() < k ? Math.PI : 0;
       } else { o.walkT = o.walking ? rnd(2, 6) : rnd(0.8, 3); o.wand = o.giant || envPeopleOn() ? (Math.random() < 0.5 ? 0 : Math.PI) : rnd(0, TAU); } // any direction (on the line after the arch: left or right)
     }
     // once there are four of them, each walks toward its three nearest neighbours, and the four gather
-    const others = o.orb ? [] : cells.filter(k => k !== o && !k.orb && !k.fusing);
-    if (others.length >= Math.max(2, FUSE_N - 1) && !levelFull() && o.held == null && o.p < 0.01) {
-      const near = others.sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z)).slice(0, Math.max(2, FUSE_N - 1));
+    const others = o.orb ? [] : cells.filter(k => k !== o && !k.orb && !k.fusing && k.ledge === o.ledge); // (on their own ledge only)
+    const need = fuseN(o) <= 2 ? 1 : Math.max(2, fuseN(o) - 1);
+    if (others.length >= need && !levelFull() && mergeOK(o) && o.held == null && o.p < 0.01) {
+      const near = others.sort((a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z)).slice(0, need);
       const gx = near.reduce((s, k) => s + k.x, 0) / near.length - o.x, gz = near.reduce((s, k) => s + k.z, 0) / near.length - o.z, gd = Math.hypot(gx, gz);
       // (at their ordinary strolling pace: gathering never makes them hurry)
       if (gd > o.R * 0.5) { o.vx += gx / gd * CFG.people.stroll * o.R * dt; o.vz += gz / gd * CFG.people.stroll * o.R * dt; }
@@ -1837,11 +1881,11 @@ function updateEnvironment(dt) {
     }
   }
   for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
-    const a = cells[i], c = cells[j]; if (a.fusing || c.fusing) continue;
+    const a = cells[i], c = cells[j]; if (a.fusing || c.fusing || a.ledge !== c.ledge) continue; // (on different ledges they never meet)
     const dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz) || 0.01, min = (a.R + c.R) * 1.08;
     if (d < min) { const f = (min - d) * 10 * dt / d; if (a.held == null) { a.vx -= dx * f; a.vz -= dz * f; } if (c.held == null) { c.vx += dx * f; c.vz += dz * f; } }
     // with a few cells about, they are drawn to each other and start to clump
-    else if (cells.length >= FUSE_N && !levelFull() && d < (a.R + c.R) * 3.2 && !a.gathering && !c.gathering) {
+    else if (cells.filter(k => k.ledge === a.ledge).length >= fuseN(a) && !levelFull() && mergeOK(a) && d < (a.R + c.R) * 3.2 && !a.gathering && !c.gathering) {
       const f = 1.8 * dt / d; if (a.held == null) { a.vx += dx * f; a.vz += dz * f; } if (c.held == null) { c.vx -= dx * f; c.vz -= dz * f; }
     }
   }
